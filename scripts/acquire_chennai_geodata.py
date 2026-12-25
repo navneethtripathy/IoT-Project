@@ -85,14 +85,6 @@ WFS_LAYERS = [
 ]
 
 
-def _insecure_ssl_ctx() -> ssl.SSLContext:
-    # TN CFM-DSS portal serves an intermediate certificate chain not in macOS trust store.
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
-
-
 def fetch_dem_tiles(force: bool = False) -> list[dict]:
     meta = []
     for fname, url in DEM_TILES.items():
@@ -120,7 +112,8 @@ def fetch_dem_tiles(force: bool = False) -> list[dict]:
 
 
 def fetch_wfs_layers(force: bool = False) -> list[dict]:
-    ctx = _insecure_ssl_ctx()
+    # If the portal serves an incomplete chain, point SSL_CERT_FILE at a bundle that completes it.
+    ctx = ssl.create_default_context()
     meta = []
     for layer in WFS_LAYERS:
         safe_name = layer.split(":")[-1]

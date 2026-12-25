@@ -232,7 +232,7 @@ class HydroScenarioConfig:
 
 
 def load_michaung_storm_window(hours: int = 24) -> Tuple[List[float], List[str], Dict[str, Any]]:
-    """Load the peak observed Cyclone Michaung 2023 rainfall window from preserved CSV."""
+    """Load the peak Cyclone Michaung 2023 rainfall window (ERA5 reanalysis) from preserved CSV."""
     if not MICHAUNG_CSV_PATH.exists():
         raise FileNotFoundError(f"Preserved Michaung CSV missing: {MICHAUNG_CSV_PATH}")
     rows = list(csv.DictReader(open(MICHAUNG_CSV_PATH)))
@@ -337,8 +337,8 @@ PREDEFINED_SCENARIOS: Dict[str, HydroScenarioConfig] = {
         drainage_efficiency_pct=65.0,
         nominal_drain_cap_mm_hr=12.0,
         chembarambakkam_discharge_cusecs=0.0,
-        description="Driven by actual preserved hourly rainfall observations from Dec 2023 Cyclone Michaung; spatial inundation depths are simulated terrain reconstructions.",
-        provenance_tags=["observed_historical_rainfall", "simulated_terrain_reconstruction"],
+        description="Driven by hourly ERA5 reanalysis rainfall for Cyclone Michaung, December 2023; spatial inundation depths are simulated terrain reconstructions.",
+        provenance_tags=["era5_reanalysis_rainfall", "simulated_terrain_reconstruction"],
     ),
     "monitoring_dropout": HydroScenarioConfig(
         scenario_id="monitoring_dropout",
