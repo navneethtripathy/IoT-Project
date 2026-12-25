@@ -67,6 +67,8 @@ class Checks:
 
     def shot(self, page: Page, name: str, full: bool = False) -> None:
         if self.shots:
+            # Let entrance fades finish; the flow animation never does.
+            page.evaluate("Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {})))")
             page.screenshot(path=str(SHOTS / f"{name}.png"), full_page=full)
 
     # -- views ---------------------------------------------------------------------------------
