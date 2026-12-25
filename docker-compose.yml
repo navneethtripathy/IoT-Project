@@ -151,7 +151,6 @@ services:
     build: .
     container_name: civictwin-simulator
     profiles: ["simulator"]
-    user: "${UID:-1000}:${GID:-1000}"
     command: ["python", "scripts/mqtt_node_simulator.py", "--broker", "mosquitto", "--port", "1883", "--interval", "5"]
     healthcheck:
       disable: true
