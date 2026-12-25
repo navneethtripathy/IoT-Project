@@ -20,7 +20,7 @@ $$\frac{\partial h}{\partial t} + \nabla \cdot \mathbf{q} = i_{\text{rain}}(t) +
 | `extreme_rainfall` | `85 mm/hr`, `6h`, `80%` drainage | Hypothetical severe cloudburst stress test |
 | `reduced_drainage` | `45 mm/hr`, `4h`, `25%` drainage | Isolates urban stormwater clogging impact |
 | `improved_drainage` | `45 mm/hr`, `4h`, `200%` drainage | Counterfactual capacity upgrade assessment |
-| `michaung_replay` | Peak `24h` CSV hourly hyetograph | Observed Dec 2023 Cyclone Michaung precipitation forcing |
+| `michaung_replay` | Peak `24h` CSV hourly hyetograph | Cyclone Michaung rain, December 2023, ERA5 reanalysis |
 | `monitoring_dropout` | `55 mm/hr`, `4h`, `75%` drainage | Evaluates uncertainty (`±35%`) under telemetry gaps |
 | `reservoir_discharge` | `25 mm/hr`, `12h`, `25,000 cusecs` | Chembarambakkam spillway wave down Adyar valley |
 
@@ -39,20 +39,55 @@ $$\frac{dh}{dt} = \frac{Q_{\text{in}}(t) - k\sqrt{h(t)}}{A}$$
 
 Forward trajectories integrate with a fixed-step **4th-Order Runge-Kutta (RK4)** solver ($\Delta t = 1.0\text{ s}$). During unforced drain-down ($Q_{\text{in}} = 0$), exact integration yields $2A(\sqrt{h_0} - \sqrt{h_t}) = k t$, enabling zero-intercept Ordinary Least Squares recovery of $\hat{k}$. On synthetic Gaussian-noise tests ($\sigma = 0.3\text{ cm}$), OLS calibration recovers $\hat{k} = 4.4749$ against true $k = 4.5000$ ($0.56\%$ error, $R^2 = 0.9942$).
 
-Live telemetry window comparison (`evaluate_telemetry_window`) isolates single-device (`tank_01`/`node_01`, `tank_02`/`node_02`) streams and splits across step jumps (`reset_level`) or sampling pauses (`dt > 30 s`), evaluating piecewise causal `dt_i` and `Q_in[i-1]` for both 1-step tracking and open-loop multi-step prediction (`~0.2–0.3 cm` MAE on steady simulator ramps).
+### Live twin (`digital_twin/live_twin.py`)
+
+The live twin is an extended Kalman filter with two states: the level $h$ and the unexplained flow $b$.
+
+$$\frac{dh}{dt} = \frac{Q_{\text{metered}} + b - k\sqrt{h}}{A}, \qquad \frac{db}{dt} = \text{random walk}$$
+
+- **With an inflow meter**, $b$ is flow the calibrated model cannot account for: positive when the outlet is restricted or water enters unmetered, negative for a leak.
+- **Without one**, $Q_{\text{metered}} = 0$ and $b$ is the inflow itself, inferred from the level.
+- **Anomalies.** A reading further from the prediction than five standard deviations (and at least 1.5 cm) is rejected. Three consecutive readings that agree with each other are accepted as a real step in level.
+- **Outages.** The model runs on alone and its variance grows. The state is `synced`, `estimating` or `diverged`, the last once the estimate is too uncertain to be useful.
+- **Recovery.** When readings return, the gap is re-estimated using both ends. Recovered values are stored separately from measurements.
+- **Constraints.** The level stays between empty and full, and water above the rim is counted as overflow.
+
+**Level from distance.** The probe hangs a fixed distance above the tank floor (75 cm and 85 cm), so level is mounting height minus measured distance. The mount must clear the rim by the probe's 20 cm blind zone, or the alarm levels cannot be measured.
+
+Measured against estimated on the live record is scored one step ahead and in free-run, over unbroken stretches only: a reset or refill ends a stretch, a lone spike does not.
 
 ---
 
-## 3. Missing-Data Reconstruction Settings (Zero Leakage Design)
+## 3. Missing-Data Evaluation
 
-`experiments/run_three_method_reconstruction.py` evaluates estimators under strict information boundaries:
+Both benchmarks use a simulated tank whose true level is known. Methods marked *live* see only past readings. Methods marked *afterwards* also use the first reading after the gap.
 
-- **Setting A (Online Causal Streaming):** Only past observations ($\mathcal{H}_{<k}$) are accessible. Evaluates LOCF, backward Causal Linear Trend, and Physics Digital Twin forward RK4 integration.
-- **Setting B (Offline Retrospective Imputation):** Uses both past ($x_{k-1}$) and restored future boundary ($x_{k+m}$). Evaluates Two-Sided Linear Interpolation vs. causal baselines.
+### Live twin (`experiments/run_twin_validation.py`)
 
-| Gap Duration | LOCF MAE (cm) | Causal Trend MAE (cm) | Retrospective Linear MAE (cm) | Physics Twin MAE (cm) | Best Method |
-| :---: | :---: | :---: | :---: | :---: | :--- |
-| `15 s` | `0.1103` | `0.0637` | `0.0418` | `0.0227` | Physics Twin (Causal) |
-| `30 s` | `0.1063` | `0.1691` | `0.1113` | `0.0685` | Physics Twin (Causal) |
-| `60 s` | `0.1947` | `0.5086` | `0.2842` | `0.3778` | Retrospective Linear (Settings with future bound) |
-| `120 s` | `0.8144` | `1.3161` | `0.2628` | `1.2863` | Retrospective Linear |
+Sensor noise 0.3 cm, outlet coefficient up to ±8 % off its calibration, inflow changes unknown to the twin. Mean absolute error in cm:
+
+| Inflow | Gap | Hold last (live) | Trend (live) | Twin (live) | Straight line (afterwards) | Twin (afterwards) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Metered | 30 s | 0.372 | 1.058 | 0.133 | 0.173 | 0.129 |
+| Metered | 60 s | 0.634 | 1.680 | 0.209 | 0.206 | 0.158 |
+| Metered | 120 s | 1.106 | 2.191 | 0.429 | 0.294 | 0.246 |
+| Metered | 300 s | 2.354 | 3.052 | 1.860 | 0.912 | 0.764 |
+| Not metered | 30 s | 0.372 | 1.058 | 0.254 | 0.173 | 0.141 |
+| Not metered | 60 s | 0.634 | 1.680 | 0.388 | 0.206 | 0.173 |
+| Not metered | 120 s | 1.106 | 2.191 | 0.687 | 0.294 | 0.249 |
+| Not metered | 300 s | 2.354 | 3.052 | 2.296 | 0.912 | 0.790 |
+
+With no gap, the sensor's error is 0.234 cm and the twin's is 0.096 cm (metered) or 0.138 cm (not metered). The 95 % range contains the truth 97.8 % and 96.8 % of the time.
+
+### Open-loop model (`experiments/run_three_method_reconstruction.py`)
+
+Noise-free readings, a baseline inflow the model has to assume, and no filter. Mean of seeds 42, 101 and 2024, in cm:
+
+| Gap | Hold last (live) | Trend (live) | Model (live) | Straight line (afterwards) |
+| ---: | ---: | ---: | ---: | ---: |
+| 15 s | 0.2313 | 0.0527 | 0.2020 | 0.0302 |
+| 30 s | 0.3541 | 0.1403 | 0.3412 | 0.0777 |
+| 60 s | 0.5434 | 0.4088 | 0.6064 | 0.2485 |
+| 120 s | 0.8858 | 0.9752 | 1.2120 | 0.6164 |
+
+The spread between seeds is large: the model's 15 s error runs from 0.023 (seed 42) to 0.362 (seed 101). This document used to quote seed 42 alone, which made the open-loop model look like the best method for short gaps. It is not.
