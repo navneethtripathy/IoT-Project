@@ -116,6 +116,28 @@ class TestLiveShowcaseIntegration:
             assert len(data["predicted_levels_cm"]) > 10
             assert data["provenance"] == "TWIN_ESTIMATED"
 
+    def test_fault_reaches_the_node_and_the_twin(self):
+        """A fault injected through the API must show up in the twin, not just return 200."""
+        def post(action):
+            url = f"http://127.0.0.1:8000/api/showcase/node/node_01/{action}"
+            urllib.request.urlopen(urllib.request.Request(url, method="POST"), timeout=5).close()
+
+        def wait_for(fault):
+            deadline = time.time() + 25
+            while time.time() < deadline:
+                with urllib.request.urlopen("http://127.0.0.1:8000/api/twin/state", timeout=5) as resp:
+                    if json.loads(resp.read().decode())["tanks"][0]["sensor_fault"] is fault:
+                        return True
+                time.sleep(1)
+            return False
+
+        post("sensor_fault")
+        try:
+            assert wait_for(True), "the simulated node never received the fault"
+        finally:
+            post("reconnect")
+        assert wait_for(False), "the simulated node never recovered"
+
     def test_live_urban_twin_and_service_status(self):
         """Verifies live /urban-twin page, /api/services/status, and /api/urban/scenario execution."""
         with urllib.request.urlopen("http://127.0.0.1:8000/urban-twin", timeout=5) as resp:

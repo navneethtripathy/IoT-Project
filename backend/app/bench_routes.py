@@ -90,6 +90,7 @@ def _apply(request: Request, control: dict) -> None:
     fd, tmp = tempfile.mkstemp(dir=SIMULATOR_CONTROL_FILE.parent, suffix=".tmp")
     with os.fdopen(fd, "w") as f:
         json.dump(control, f, indent=2)
+    os.chmod(tmp, 0o644)  # mkstemp makes it private, but in Docker the simulator is another user
     os.replace(tmp, SIMULATOR_CONTROL_FILE)
 
 

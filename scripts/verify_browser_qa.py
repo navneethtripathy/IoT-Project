@@ -79,7 +79,9 @@ class Checks:
         self.shot(page, "01_tank_twin")
         page.click('[data-w="5"]')
         expect(page.locator(".plot").first).to_have_attribute("aria-label", re.compile("5 minutes"))
-        page.hover(".plot")
+        # Just left of "now": on a fresh start there is nothing further back to point at.
+        box = page.locator(".plot").first.bounding_box()
+        page.hover(".plot >> nth=0", position={"x": box["width"] * 0.74, "y": box["height"] / 2})
         expect(page.locator(".tip").first).to_be_visible()
         page.locator(".tbl").first.click()
         expect(page.locator(".chart-table tbody tr").first).to_be_visible()
