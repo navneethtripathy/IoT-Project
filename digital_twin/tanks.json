@@ -1,0 +1,39 @@
+{
+  "_comment": "Single source of truth for the two bench tanks. Lengths in cm, areas in cm^2, flows in cm^3/s, k in cm^2.5/s. sensor_mount_height_cm is measured from the tank floor to the ultrasonic probe face and must exceed max_height_cm by at least sensor_min_range_cm (JSN-SR04T blind zone), otherwise the upper part of the tank cannot be measured. Keep firmware/esp32/src/node_config.h in step; tests/test_firmware_logic.py enforces it.",
+  "tanks": [
+    {
+      "tank_id": "tank_01",
+      "node_id": "node_01",
+      "zone_id": "zone_01",
+      "name": "Tank 1 (Saidapet Drainage Runoff Laboratory Prototype)",
+      "short_name": "Tank 1",
+      "context": "Saidapet drainage runoff prototype",
+      "diameter_cm": 19.54,
+      "max_height_cm": 50.0,
+      "drainage_k": 4.5,
+      "default_q_in_cm3_s": 25.0,
+      "initial_level_cm": 12.0,
+      "sensor_mount_height_cm": 75.0,
+      "sensor_min_range_cm": 20.0,
+      "sensor_max_range_cm": 400.0,
+      "sensor_noise_std_cm": 0.3
+    },
+    {
+      "tank_id": "tank_02",
+      "node_id": "node_02",
+      "zone_id": "zone_02",
+      "name": "Tank 2 (Cooum Urban Retention Laboratory Prototype)",
+      "short_name": "Tank 2",
+      "context": "Cooum urban retention prototype",
+      "diameter_cm": 23.94,
+      "max_height_cm": 60.0,
+      "drainage_k": 6.0,
+      "default_q_in_cm3_s": 35.0,
+      "initial_level_cm": 15.0,
+      "sensor_mount_height_cm": 85.0,
+      "sensor_min_range_cm": 20.0,
+      "sensor_max_range_cm": 400.0,
+      "sensor_noise_std_cm": 0.3
+    }
+  ]
+}
