@@ -25,13 +25,30 @@ logger = logging.getLogger("civictwin.ingestion")
 
 STALE_TIMEOUT = timedelta(seconds=config.STALE_READING_TIMEOUT_SEC)
 
+USABLE_STATUSES = (SensorStatus.VALID, SensorStatus.SIMULATED)
+# Records from these sources describe the present state of a tank; anything else is stored for
+# analysis but must not move live status, alerts or the live twin.
+LIVE_SOURCES = (DataSource.OBSERVED, DataSource.WOKWI_SIMULATED, DataSource.PYTHON_SIMULATED)
+
+# A node that has not reached NTP yet stamps readings near the Unix epoch.
+EARLIEST_PLAUSIBLE_CLOCK = datetime(2020, 1, 1, tzinfo=timezone.utc)
+MAX_CLOCK_LEAD = timedelta(minutes=2)
+
+LEVEL_TOLERANCE_CM = 2.0       # noise and mounting error allowed beyond the physical tank
+MAX_LEVEL_RATE_CM_S = 2.0      # about 600 cm^3/s into the smaller tank, far above the bench pump
+MIN_RATE_ANOMALY_CM = 4.0
+
 
 class IngestionService:
     """Validates, deduplicates, and processes incoming MQTT telemetry messages."""
 
-    def __init__(self, storage):
+    def __init__(self, storage, tank_geometries: Optional[dict] = None):
+        """tank_geometries maps node_id to TankGeometry and enables physical plausibility checks."""
         self._storage = storage
-        self._seen_sequences: dict[str, int] = {}
+        self._geometries = tank_geometries or {}
+        self._last_sequence: dict[str, int] = {}
+        self._recent_keys: dict[str, deque] = {}
+        self._last_levels: dict[str, tuple[datetime, float]] = {}
         self._last_timestamps: dict[str, datetime] = {}
         self._last_valid_timestamps: dict[str, datetime] = {}
         self._zone_status: dict[str, dict] = {}
@@ -40,12 +57,15 @@ class IngestionService:
         self._zone_alert_states: dict[str, AlertLevel] = {}
         self._alerts: list[Alert] = []
         self._recent_mqtt_messages: deque[dict] = deque(maxlen=100)
+        self._recent_edge_alerts: deque[tuple] = deque(maxlen=50)
         self._stats = {
             "messages_received": 0,
             "messages_valid": 0,
             "messages_invalid": 0,
             "messages_duplicate": 0,
             "messages_stale": 0,
+            "messages_anomalous": 0,
+            "sequence_resets": 0,
             "messages_stored": 0,
             "status_messages_received": 0,
             "edge_alerts_received": 0,
@@ -118,36 +138,36 @@ class IngestionService:
                 self._stats["messages_invalid"] += 1
             return None
 
-        device_key = msg.device_id
-        is_duplicate = False
+        is_live = msg.source in LIVE_SOURCES
         with self._lock:
-            last_seq = self._seen_sequences.get(device_key, -1)
-            if msg.sequence <= last_seq:
-                self._stats["messages_duplicate"] += 1
-                is_duplicate = True
-                logger.debug("Duplicate rejected: %s seq=%d (last=%d)", device_key, msg.sequence, last_seq)
-            else:
-                self._seen_sequences[device_key] = msg.sequence
-
-        if is_duplicate:
+            order_flag = self._register_sequence(msg)
+        if order_flag == "duplicate":
             return None
 
-        is_stale = False
-        with self._lock:
-            last_ts = self._last_timestamps.get(device_key)
-            is_replay = msg.source in (DataSource.REPLAYED_HISTORICAL, "replayed_historical")
-            if not is_replay and last_ts and (ingestion_ts - msg.timestamp) > STALE_TIMEOUT:
-                is_stale = True
-                self._stats["messages_stale"] += 1
-            self._last_timestamps[device_key] = msg.timestamp
-
         quality_flags = list(msg.quality_flags)
-        if is_stale:
-            quality_flags.append("stale")
+        if order_flag:
+            quality_flags.append(order_flag)
+
+        if is_live and msg.timestamp < EARLIEST_PLAUSIBLE_CLOCK:
+            quality_flags.append("clock_unsynced")
+            msg.timestamp = ingestion_ts
+        elif is_live and msg.timestamp - ingestion_ts > MAX_CLOCK_LEAD:
+            quality_flags.append("clock_ahead")
+            msg.timestamp = ingestion_ts
+
+        is_stale = is_live and (ingestion_ts - msg.timestamp) > STALE_TIMEOUT
+        with self._lock:
+            if is_stale:
+                self._stats["messages_stale"] += 1
+                quality_flags.append("stale")
+            anomalies = self._find_anomalies(msg, data)
+            if anomalies:
+                self._stats["messages_anomalous"] += 1
+                quality_flags.extend(anomalies)
+            if "out_of_range" in anomalies:
+                msg.sensor_status = SensorStatus.INVALID
         if msg.sensor_status == SensorStatus.INVALID:
             quality_flags.append("invalid_reading")
-        if msg.water_level_pct is not None and (msg.water_level_pct < 0 or msg.water_level_pct > 100):
-            quality_flags.append("out_of_range")
 
         msg_data = msg.model_dump()
         msg_data.pop("quality_flags", None)
@@ -164,9 +184,14 @@ class IngestionService:
             self._stats["messages_valid"] += 1
             if stored:
                 self._stats["messages_stored"] += 1
+            is_current = is_live and self._is_newest(record)
 
-        self._check_thresholds(record)
-        self._update_zone_status(record)
+        if is_current:
+            # One implausible jump is not enough to raise an alarm; a second reading confirming the
+            # new level passes the rate check and does.
+            if "rate_anomaly" not in quality_flags:
+                self._check_thresholds(record)
+            self._update_zone_status(record)
 
         for cb in self._callbacks:
             try:
@@ -176,10 +201,65 @@ class IngestionService:
 
         return record
 
+    def _register_sequence(self, msg: TelemetryMessage) -> Optional[str]:
+        """
+        Classifies a message against what this device already sent. Every reading arrives on both the
+        node and the zone topic, so exact repeats are routine. A lower sequence with a newer timestamp
+        is a node that rebooted; a lower sequence with an older one is a late, buffered delivery.
+        """
+        key = (msg.sequence, msg.timestamp)
+        recent = self._recent_keys.setdefault(msg.device_id, deque(maxlen=2000))
+        if key in recent:
+            self._stats["messages_duplicate"] += 1
+            return "duplicate"
+        recent.append(key)
+        last_seq = self._last_sequence.get(msg.device_id)
+        last_ts = self._last_timestamps.get(msg.device_id)
+        if last_seq is not None and msg.sequence <= last_seq:
+            if last_ts is not None and msg.timestamp <= last_ts and msg.timestamp >= EARLIEST_PLAUSIBLE_CLOCK:
+                return "late_arrival"
+            self._last_sequence[msg.device_id] = msg.sequence
+            self._last_timestamps[msg.device_id] = msg.timestamp
+            self._stats["sequence_resets"] += 1
+            logger.info("%s restarted its sequence (%d after %d)", msg.device_id, msg.sequence, last_seq)
+            return "sequence_reset"
+        self._last_sequence[msg.device_id] = msg.sequence
+        self._last_timestamps[msg.device_id] = msg.timestamp
+        return None
+
+    def _find_anomalies(self, msg: TelemetryMessage, raw: dict) -> list[str]:
+        if msg.sensor_status not in USABLE_STATUSES:
+            return []
+        level = msg.water_level_cm
+        geometry = self._geometries.get(msg.device_id)
+        raw_pct = raw.get("water_level_pct")  # the model clamps, which would hide the violation
+        if isinstance(raw_pct, (int, float)) and not -5.0 <= raw_pct <= 105.0:
+            return ["out_of_range"]
+        if level is not None:
+            if level < -LEVEL_TOLERANCE_CM:
+                return ["out_of_range"]
+            if geometry is not None and level > geometry.max_height_cm + LEVEL_TOLERANCE_CM:
+                return ["out_of_range"]
+        if level is None or geometry is None or msg.source not in LIVE_SOURCES:
+            return []
+        flags = []
+        previous = self._last_levels.get(msg.device_id)
+        if previous is None or msg.timestamp > previous[0]:
+            if previous is not None:
+                dt = max(1.0, (msg.timestamp - previous[0]).total_seconds())
+                if abs(level - previous[1]) > max(MIN_RATE_ANOMALY_CM, MAX_LEVEL_RATE_CM_S * dt):
+                    flags.append("rate_anomaly")
+            self._last_levels[msg.device_id] = (msg.timestamp, level)
+        return flags
+
+    def _is_newest(self, record: IngestedTelemetry) -> bool:
+        current = self._node_status.get(record.device_id)
+        return current is None or record.timestamp >= datetime.fromisoformat(current["last_update"])
+
     def _update_zone_status(self, record: IngestedTelemetry):
         with self._lock:
             alert_level = self._zone_alert_states.get(record.zone_id, AlertLevel.NORMAL)
-            is_valid = record.sensor_status == SensorStatus.VALID and record.water_level_pct is not None
+            is_valid = record.sensor_status in USABLE_STATUSES and record.water_level_pct is not None
             record_ts = record.timestamp or record.ingestion_timestamp
             if is_valid:
                 self._last_valid_timestamps[record.device_id] = record_ts
@@ -250,7 +330,7 @@ class IngestionService:
 
             if new_state != current_state:
                 alert = Alert(
-                    alert_id=f"alert_{zone_id}_{record.sequence}",
+                    alert_id=f"alert_{zone_id}_{record.sequence}_{int(record.timestamp.timestamp())}",
                     zone_id=zone_id,
                     device_id=record.device_id,
                     alert_level=new_state,
@@ -331,6 +411,13 @@ class IngestionService:
             logger.warning("Invalid edge alert payload on %s: %s", topic, e)
             return None
 
+        # Nodes publish on both topic hierarchies; one event must not be listed twice.
+        event_key = (msg.device_id, msg.alert_level, data.get("timestamp"), data.get("sequence"))
+        with self._lock:
+            if any(v is not None for v in event_key[2:]) and event_key in self._recent_edge_alerts:
+                return None
+            self._recent_edge_alerts.append(event_key)
+
         alert = Alert(
             alert_id=f"edge_{msg.device_id}_{int(datetime.now(timezone.utc).timestamp())}",
             zone_id=msg.zone_id or msg.node_id or msg.device_id,
@@ -385,6 +472,9 @@ class IngestionService:
                 if sensor_st == SensorStatus.INVALID:
                     freshness = FreshnessState.INVALID
                     conn = "error"
+                elif self._announced_offline(status.get("device_id", entity_id), last_attempt_str):
+                    freshness = FreshnessState.OFFLINE
+                    conn = "disconnected"
                 elif age_sec > config.OFFLINE_TIMEOUT_SEC or sensor_st == SensorStatus.OFFLINE or last_valid_ts is None:
                     freshness = FreshnessState.OFFLINE
                     conn = "disconnected"
@@ -422,6 +512,15 @@ class IngestionService:
                     connection_state=conn,
                 ))
         return reports
+
+    def _announced_offline(self, device_id: str, last_update: Optional[str]) -> bool:
+        """True if the broker delivered the node's last will after its latest reading."""
+        diag = self._node_diagnostics.get(device_id)
+        if not diag or diag["mqtt"]:
+            return False
+        return last_update is None or (
+            datetime.fromisoformat(diag["last_heartbeat"]) >= datetime.fromisoformat(last_update)
+        )
 
     def get_node_freshness(self, node_id: str, as_of: Optional[datetime] = None, now: Optional[datetime] = None) -> NodeFreshnessReport:
         """Returns the real-time freshness state for a specific node."""

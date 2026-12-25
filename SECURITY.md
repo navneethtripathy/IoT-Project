@@ -5,7 +5,7 @@
 **CivicTwin-R** is designed for local research, teaching, and technical demonstration on isolated loopback interfaces (`127.0.0.1` / `localhost`):
 
 - FastAPI (`127.0.0.1:8000`), standalone Mosquitto (`mqtt/mosquitto_local.conf`), and Docker host bindings (`docker-compose.yml`) default to loopback (`127.0.0.1`).
-- UI and telemetry ingestion run unauthenticated on localhost by default for research repeatability; **do not expose CivicTwin-R services to the public internet without adding TLS termination, API/broker authentication (`allow_anonymous false` + MQTT password file), and reverse-proxy access controls**.
+- UI and telemetry ingestion run unauthenticated on localhost by default for research repeatability; for real nodes on a private network use `mqtt/mosquitto_lan.conf`, which requires a login and limits each node to its own topics; **do not expose CivicTwin-R services to the public internet without adding TLS termination, API/broker authentication (`allow_anonymous false` + MQTT password file), and reverse-proxy access controls**.
 - Local runtime secrets reside exclusively in gitignored `.env` (`.env.example` contains placeholders only; `./scripts/setup.sh` generates randomized local credentials with `chmod 600 .env`).
 
 ## Supported Versions

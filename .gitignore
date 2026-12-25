@@ -83,3 +83,10 @@ data/geo/raw_dem/*.tif
 data/geo/raw_osm/*.json
 data/geo/processed/saved_scenarios.json
 .vendor_tmp/
+
+# Firmware
+firmware/esp32/src/secrets.h
+firmware/esp32/.pio/
+
+# Broker password file
+mqtt/passwords

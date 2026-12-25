@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import json
 import logging
+import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import Optional
 
+import requests
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
@@ -25,15 +28,17 @@ from backend import config
 from backend.models import AlertLevel
 from backend.storage import create_storage, StorageBackend
 from backend.ingestion import IngestionService, MQTTIngestionClient
-from backend.simulator import SensorSimulator
+from backend.app.bench_routes import router as bench_router
+from backend.app.twin_routes import router as twin_router
+from backend.node_simulator import InternalNodeSimulator
+from backend.twin_service import TwinService
+from backend.twin_store import TwinStore
 from digital_twin.model import DigitalTwinEngine, create_default_zones
 from digital_twin.scenarios import ScenarioController, list_scenarios, SCENARIOS
 from digital_twin.forecast import BaselineForecaster, evaluate_forecaster_time_aware
 from digital_twin.tank_twin import (
     PhysicalTankModel,
     create_default_tanks,
-    calibrate_drain_down,
-    evaluate_tank_prediction,
     evaluate_telemetry_window,
 )
 from scripts.replay_historical import HistoricalReplayController
@@ -47,7 +52,7 @@ logger = logging.getLogger("civictwin.api")
 storage: Optional[StorageBackend] = None
 ingestion: Optional[IngestionService] = None
 mqtt_client: Optional[MQTTIngestionClient] = None
-simulator: Optional[SensorSimulator] = None
+simulator: Optional[InternalNodeSimulator] = None
 twin_engine: Optional[DigitalTwinEngine] = None
 scenario_ctrl: Optional[ScenarioController] = None
 replay_ctrl: Optional[HistoricalReplayController] = None
@@ -68,24 +73,31 @@ async def lifespan(app: FastAPI):
         twin_engine.add_zone(zone)
 
     scenario_ctrl = ScenarioController(twin_engine)
-    ingestion = IngestionService(storage)
 
+    twin_db = ":memory:" if storage.backend_type == "memory" else config.SQLITE_DB_PATH
+    twin_service = TwinService(tanks, storage, TwinStore(twin_db))
+    twin_service.start()
+    app.state.twin = twin_service
+
+    ingestion = IngestionService(
+        storage, tank_geometries={t.geometry.node_id: t.geometry for t in tanks.values()}
+    )
+    ingestion.add_callback(twin_service.on_record)
+
+    # paho keeps retrying in the background, so the broker may come up before or after the API.
     mqtt_client = MQTTIngestionClient(ingestion)
-    mqtt_connected = mqtt_client.start()
-    if not mqtt_connected:
-        logger.info("MQTT broker not reached; continuing in standalone simulation mode")
+    mqtt_client.start()
 
-    if config.ENABLE_INTERNAL_SIMULATOR or (not mqtt_connected):
-        simulator = SensorSimulator(
-            engine=twin_engine,
-            direct_callback=ingestion.process_message,
+    if config.ENABLE_INTERNAL_SIMULATOR:
+        simulator = InternalNodeSimulator(
+            callback=ingestion.process_message,
             interval_sec=config.TWIN_TIME_STEP_SEC,
+            seed=config.RANDOM_SEED,
         )
         simulator.start()
-        logger.info("Internal sensor simulator started (standalone fallback)")
-    else:
-        logger.info("Internal sensor simulator disabled; relying on native MQTT simulation / physical hardware")
+        logger.info("Internal node simulator started; its readings are tagged PYTHON_SIMULATED")
 
+    app.state.simulator = simulator
     replay_ctrl = HistoricalReplayController(callback=ingestion.process_message)
 
     logger.info("CivicTwin-R backend initialized and ready")
@@ -96,8 +108,11 @@ async def lifespan(app: FastAPI):
         replay_ctrl.stop()
     if simulator:
         simulator.stop()
+        simulator = None
     if mqtt_client:
         mqtt_client.stop()
+    twin_service.close()
+    app.state.twin = None
     if storage:
         storage.close()
     logger.info("CivicTwin-R backend shutdown complete")
@@ -117,6 +132,9 @@ app.add_middleware(
     allow_headers=["Content-Type", "Accept"],
 )
 
+app.include_router(twin_router)
+app.include_router(bench_router)
+
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 if _STATIC_DIR.exists():
     app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
@@ -133,7 +151,7 @@ def health():
         influx_active = True
 
     return {
-        "status": "healthy",
+        "status": "healthy",  # the process is serving; dependencies are reported individually below
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "storage": active_storage,
         "storage_configured": config.STORAGE_BACKEND,
@@ -153,30 +171,41 @@ def get_config():
     return config.summary()
 
 
+_TANK_BY_ZONE = {t.geometry.zone_id: t for t in tanks.values()}
+
+
+def _with_live_status(state: dict) -> dict:
+    """
+    Overlays the latest telemetry on a zone's model state. data_source says which of the two the
+    level came from; zones that have never reported stay labelled as model output.
+    """
+    status = (ingestion.zone_status if ingestion else {}).get(state["zone_id"], {})
+    reported = bool(status)
+    state["water_level_cm"] = status["water_level_cm"] if reported else state.get("current_level_cm", 0.0)
+    state["water_level_pct"] = status["water_level_pct"] if reported else state.get("current_level_pct", 0.0)
+    state["current_level_cm"] = state["water_level_cm"]
+    state["current_level_pct"] = state["water_level_pct"]
+    for key in ("rain_sensor_raw", "rain_indicator_pct", "rainfall_measurement_type"):
+        state[key] = status.get(key)
+    state["sensor_status"] = status.get("sensor_status", "valid")
+    state["alert_level"] = status.get("alert_level", "normal")
+    state["zone_type"] = "virtual"
+    state["data_source"] = status.get("source", "DIGITAL_TWIN")
+    state["is_stale"] = False
+    if reported:
+        report = ingestion.get_node_freshness(status["device_id"])
+        state["is_stale"] = report.freshness_state.value != "fresh"
+        tank = _TANK_BY_ZONE.get(state["zone_id"])
+        if tank is not None:
+            state["container_height_cm"] = tank.geometry.max_height_cm
+    return state
+
+
 @app.get("/api/zones")
 def get_zones():
     if not twin_engine:
         raise HTTPException(503, "Digital twin engine not initialized")
-
-    states = twin_engine.get_all_states()
-    zone_statuses = ingestion.zone_status if ingestion else {}
-
-    for state in states:
-        zid = state["zone_id"]
-        status = zone_statuses.get(zid, {})
-        state["water_level_cm"] = status.get("water_level_cm", state.get("current_level_cm", 0.0))
-        state["water_level_pct"] = status.get("water_level_pct", state.get("current_level_pct", 0.0))
-        state["current_level_cm"] = state["water_level_cm"]
-        state["current_level_pct"] = state["water_level_pct"]
-        state["rain_sensor_raw"] = status.get("rain_sensor_raw")
-        state["rain_indicator_pct"] = status.get("rain_indicator_pct")
-        state["rainfall_measurement_type"] = status.get("rainfall_measurement_type")
-        state["sensor_status"] = status.get("sensor_status", "valid")
-        state["alert_level"] = status.get("alert_level", "normal")
-        state["zone_type"] = "virtual"
-        state["data_source"] = status.get("source", "DIGITAL_TWIN")
-        state["is_stale"] = status.get("is_stale", False)
-
+    states = [_with_live_status(state) for state in twin_engine.get_all_states()]
     return {"zones": states, "count": len(states)}
 
 
@@ -184,27 +213,10 @@ def get_zones():
 def get_zone(zone_id: str):
     if not twin_engine:
         raise HTTPException(503, "Digital twin engine not initialized")
-
     state = twin_engine.get_zone_state(zone_id)
     if not state:
         raise HTTPException(404, f"Zone '{zone_id}' not found")
-
-    zone_statuses = ingestion.zone_status if ingestion else {}
-    status = zone_statuses.get(zone_id, {})
-    state["water_level_cm"] = status.get("water_level_cm", state.get("current_level_cm", 0.0))
-    state["water_level_pct"] = status.get("water_level_pct", state.get("current_level_pct", 0.0))
-    state["current_level_cm"] = state["water_level_cm"]
-    state["current_level_pct"] = state["water_level_pct"]
-    state["rain_sensor_raw"] = status.get("rain_sensor_raw")
-    state["rain_indicator_pct"] = status.get("rain_indicator_pct")
-    state["rainfall_measurement_type"] = status.get("rainfall_measurement_type")
-    state["sensor_status"] = status.get("sensor_status", "valid")
-    state["alert_level"] = status.get("alert_level", "normal")
-    state["zone_type"] = "virtual"
-    state["data_source"] = status.get("source", "DIGITAL_TWIN")
-    state["is_stale"] = status.get("is_stale", False)
-
-    return state
+    return _with_live_status(state)
 
 
 @app.get("/api/telemetry/latest")
@@ -322,12 +334,8 @@ def scenario_step(steps: int = Query(1, ge=1, le=100)):
     for _ in range(steps):
         if scenario_ctrl.is_complete:
             break
-        step_data = scenario_ctrl.step(dt_sec=config.TWIN_TIME_STEP_SEC)
-        all_data.extend(step_data)
-
-        if ingestion:
-            for msg in step_data:
-                ingestion.process_message(msg)
+        # Scenario output stays in the scenario controller. It is not telemetry and is not ingested.
+        all_data.extend(scenario_ctrl.step(dt_sec=config.TWIN_TIME_STEP_SEC))
 
     zones_count = len(twin_engine.zones) if twin_engine and twin_engine.zones else 1
     return {
@@ -364,6 +372,16 @@ def get_experiment_results():
     return {"status": "available", "results": data}
 
 
+@app.get("/api/experiments/validation")
+def get_validation_results():
+    """Published benchmark tables: the noise-free estimator comparison and the live-twin validation."""
+    out = {}
+    for key, name in (("twin", "twin_validation.json"), ("estimators", "three_method_reconstruction.json")):
+        path = config.TABLES_DIR / name
+        out[key] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    return out
+
+
 @app.get("/api/stats")
 def get_stats():
     return {
@@ -381,28 +399,53 @@ def get_stats():
 
 
 @app.get("/api/data/export")
-def export_data(zone_id: Optional[str] = None, format: str = "json"):
+def export_data(zone_id: Optional[str] = None, format: str = Query("json", pattern="^(json|csv)$")):
+    """Downloads stored telemetry as CSV, or returns the most recent records as JSON."""
     if not storage:
         raise HTTPException(503, "Storage not initialized")
 
-    if format.lower() == "csv":
-        filename = f"export_{zone_id or 'all'}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
-        path = config.GENERATED_DIR / filename
-        count = storage.export_csv(path, zone_id)
-        return {"status": "exported", "path": str(path), "records": count}
+    if format == "csv":
+        filename = f"civictwin_{_safe_filename_slug(zone_id or 'all')}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / filename
+            count = storage.export_csv(path, zone_id)
+            content = path.read_text(encoding="utf-8") if count else ""
+        return Response(
+            content=content,
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "X-Record-Count": str(count),
+            },
+        )
 
     if zone_id:
         records = storage.query_latest(zone_id, limit=1000)
     else:
-        all_data = storage.query_all_latest(limit_per_zone=500)
-        records = []
-        for zone_records in all_data.values():
-            records.extend(zone_records)
+        records = [r for rows in storage.query_all_latest(limit_per_zone=500).values() for r in rows]
     return {"records": records, "count": len(records)}
+
+
+def _level_series(zone_id: str, limit: int) -> tuple[list[float], float, set[str]]:
+    """Recent valid levels of one zone, oldest first, with their median spacing in seconds."""
+    rows = [
+        r for r in reversed(storage.query_latest(zone_id, limit=limit))
+        if r.get("water_level_cm") is not None and r.get("sensor_status") in ("valid", "simulated")
+    ]
+    times = [datetime.fromisoformat(r["event_timestamp"]) for r in rows]
+    gaps = sorted(d for d in ((b - a).total_seconds() for a, b in pairwise(times)) if d > 0)
+    interval = gaps[len(gaps) // 2] if gaps else config.TWIN_TIME_STEP_SEC
+    return [r["water_level_cm"] for r in rows], interval, {r.get("source") for r in rows}
+
+
+def _zone_height_cm(state: dict) -> float:
+    tank = _TANK_BY_ZONE.get(state["zone_id"])
+    return tank.geometry.max_height_cm if tank else state.get("container_height_cm", 30.0)
 
 
 @app.get("/api/forecast/evaluate")
 def evaluate_forecast(zone_id: Optional[str] = "zone_01"):
+    """Scores the rate-of-rise baseline against persistence, one and five minutes ahead."""
     if not storage:
         raise HTTPException(503, "Storage not initialized")
     if not twin_engine:
@@ -410,40 +453,40 @@ def evaluate_forecast(zone_id: Optional[str] = "zone_01"):
 
     target_id = twin_engine._resolve_id(zone_id or "zone_01")
     state = twin_engine.get_zone_state(target_id)
-    height = state.get("container_height_cm", 30.0) if state else 30.0
+    if not state:
+        raise HTTPException(404, f"Zone '{zone_id}' not found")
 
-    history = storage.query_latest(target_id, limit=200)
-    series = [r.get("water_level_cm", 0.0) for r in reversed(history) if r.get("water_level_cm") is not None]
-    sources = {r.get("source") for r in history if r.get("source")}
-
-    if len(series) < 20:
+    height = _zone_height_cm(state)
+    series, interval, sources = _level_series(target_id, limit=600)
+    minutes_ahead = (1, 5)
+    if len(series) * interval < 10 * 60 or len(series) < 40:
+        # Too little telemetry to score five minutes ahead: use a model run and label it as one.
         eval_engine = DigitalTwinEngine(seed=config.RANDOM_SEED)
         for z in create_default_zones():
             eval_engine.add_zone(z)
         ctrl = ScenarioController(eval_engine)
         ctrl.load_scenario("heavy_rainfall")
-        series = []
+        series, interval = [], 5.0
         while not ctrl.is_complete:
-            data = ctrl.step(dt_sec=5.0)
-            for d in data:
-                if d["zone_id"] == target_id:
-                    series.append(d["true_level_cm"])
-        classification = "synthetic"
+            series += [d["true_level_cm"] for d in ctrl.step(dt_sec=interval) if d["zone_id"] == target_id]
+        height = state.get("container_height_cm", 30.0)
+        classification, basis = "synthetic", "heavy_rainfall model run"
     else:
-        # Determine classification accurately from stored telemetry metadata
-        if sources and all(s in ("OBSERVED", "FIELD_SENSOR") for s in sources):
-            classification = "observed"
-        elif "REPLAYED" in sources:
-            classification = "replayed"
-        else:
-            classification = "synthetic"
+        classification = "observed" if sources == {"OBSERVED"} else "synthetic"
+        basis = "stored telemetry"
 
-    eval_15m = evaluate_forecaster_time_aware(series, height, horizon_steps=3, zone_id=target_id, data_classification=classification)
-    eval_60m = evaluate_forecaster_time_aware(series, height, horizon_steps=12, zone_id=target_id, data_classification=classification)
-
+    horizons = [
+        evaluate_forecaster_time_aware(
+            series, height, horizon_steps=max(1, round(60 * m / interval)), zone_id=target_id,
+            data_classification=classification, sample_interval_sec=interval,
+        ).to_dict()
+        for m in minutes_ahead
+    ]
     return {
         "zone_id": target_id,
-        "evaluation_horizons": [eval_15m.to_dict(), eval_60m.to_dict()],
+        "evaluation_horizons": horizons,
+        "evaluated_on": basis,
+        "sample_interval_sec": round(interval, 2),
         "baseline_comparison": "Naive Persistence (Constant Water Level)",
         "methodology": "Time-aware split; strictly zero future-data leakage.",
         "disclaimer": "Decision-support indicator; not an official flood warning substitute.",
@@ -461,17 +504,13 @@ def get_forecast(zone_id: str):
     if not state:
         raise HTTPException(404, f"Zone '{zone_id}' not found")
 
-    target_id = twin_engine._resolve_id(zone_id)
-    history = storage.query_latest(target_id, limit=20)
-    levels = [r.get("water_level_cm", 0.0) for r in reversed(history) if r.get("water_level_cm") is not None]
-    if not levels and state:
-        levels = [state.get("current_level_cm", 0.0)]
-
-    height = state.get("container_height_cm", 30.0)
+    target_id = state["zone_id"]
+    levels, interval, _ = _level_series(target_id, limit=20)
     forecast = forecaster.forecast_zone(
         zone_id=target_id,
-        recent_levels_cm=levels,
-        container_height_cm=height,
+        recent_levels_cm=levels or [state.get("current_level_cm", 0.0)],
+        container_height_cm=_zone_height_cm(state),
+        sample_interval_sec=interval,
     )
     res = forecast.to_dict()
     res["zone_name"] = state.get("zone_name", "")
@@ -551,7 +590,7 @@ def get_node_freshness(node_id: str):
 
 @app.get("/api/nodes/status")
 def get_all_nodes_status():
-    """Returns edge diagnostics, battery levels, RSSI, and boot counts."""
+    """Returns the latest heartbeat of each node: uptime, link state, free heap and alert state."""
     if not ingestion:
         raise HTTPException(503, "Ingestion service not initialized")
     return ingestion.get_all_node_diagnostics()
@@ -564,9 +603,10 @@ def get_all_nodes_status():
 
 class DrainDownCalibrationRequest(BaseModel):
     tank_id: str = Field("tank_01", description="Identifier of the tank to calibrate")
-    times_sec: list[float] = Field(..., description="Timestamp offsets in seconds from drain start")
-    levels_cm: list[float] = Field(..., description="Water height measurements in cm")
-    area_cm2: Optional[float] = Field(None, description="Optional override for cross-sectional area")
+    times_sec: list[float] = Field(..., max_length=5000, description="Seconds from drain start")
+    levels_cm: list[float] = Field(..., max_length=5000, description="Water level at each time, in cm")
+    area_cm2: Optional[float] = Field(None, gt=0, description="Override for the cross-sectional area")
+    apply: bool = Field(True, description="False fits and reports without changing the live twin")
 
 
 @app.get("/api/tank/config")
@@ -591,22 +631,10 @@ def calibrate_tank(req: DrainDownCalibrationRequest):
     """
     if req.tank_id not in tanks:
         raise HTTPException(404, f"Tank '{req.tank_id}' not found")
-
-    tank = tanks[req.tank_id]
-    area = req.area_cm2 if req.area_cm2 is not None else tank.geometry.area_cm2
-    samples = list(zip(req.times_sec, req.levels_cm, strict=False))
-
-    result = calibrate_drain_down(samples=samples, area_cm2=area, tank_id=req.tank_id)
-    if result.status == "success" and result.calibrated_k > 0:
-        tank.drainage_k = result.calibrated_k
-        logger.info(
-            "Updated tank '%s' drainage_k to %.4f (R^2=%.4f)",
-            req.tank_id,
-            result.calibrated_k,
-            result.r_squared,
-        )
-
-    return result.to_dict()
+    try:
+        return app.state.twin.calibrate(req.tank_id, req.times_sec, req.levels_cm, req.area_cm2, req.apply)
+    except ValueError as err:
+        raise HTTPException(422, str(err)) from err
 
 
 @app.get("/api/tank/predict")
@@ -662,43 +690,23 @@ def compare_tank_prediction_vs_measured(
     tank = tanks[tank_id]
     node_id = tank.geometry.node_id
     records = storage.query_latest(node_id, limit=min(500, max(limit, 80)))
-    if not records:
-        fallback_zone = "zone_01" if tank_id == "tank_01" else "zone_02"
-        records = storage.query_latest(fallback_zone, limit=limit)
-
     evaluated = evaluate_telemetry_window(tank=tank, records=records, q_in_override=q_in_cm3_s)
-    if not evaluated.get("insufficient_records", True):
-        evaluated.pop("insufficient_records", None)
-        return evaluated
-
-    # Fallback demonstration trajectory when DB holds fewer than 3 valid contiguous tank records
-    trajectory = tank.simulate_trajectory(duration_sec=60.0, dt_sec=2.0, q_in=q_in_cm3_s)
-    times = [p["time_sec"] for p in trajectory]
-    measured = [p["level_cm"] for p in trajectory]
-    import random
-    rng = random.Random(42)
-    noisy_measured = [round(max(0.0, m + rng.gauss(0, 0.4)), 2) for m in measured]
-    eval_metrics = evaluate_tank_prediction(measured=noisy_measured, predicted=measured)
-    eval_metrics["data_source"] = "SIMULATED_DEMO"
-    eval_metrics["tank_id"] = tank_id
-    eval_metrics["node_id"] = node_id
-    eval_metrics["measured_levels_cm"] = noisy_measured
-    eval_metrics["predicted_levels_cm"] = measured
-    eval_metrics["times_sec"] = times
-    eval_metrics["q_in_cm3_s"] = round(q_in_cm3_s if q_in_cm3_s is not None else tank.default_q_in, 2)
-    eval_metrics["one_step_tracking"] = evaluate_tank_prediction(measured=noisy_measured[1:], predicted=measured[1:])
-    eval_metrics["multi_step_prediction"] = dict(eval_metrics)
-    eval_metrics["physical_validation"] = "unavailable (virtual simulator stream only — no physical sensor hardware deployed)"
-    return eval_metrics
+    if evaluated.get("insufficient_records", True):
+        raise HTTPException(
+            409,
+            f"Not enough consecutive valid readings from {node_id} to score the model "
+            f"({evaluated.get('sample_count', 0)} available, 3 needed).",
+        )
+    evaluated.pop("insufficient_records", None)
+    return evaluated
 
 
 # -------------------------------------------------------------------------
 # Showcase Control Center Endpoints & Web UI
 # -------------------------------------------------------------------------
 
-SHOWCASE_HTML_PATH = Path(__file__).resolve().parent / "templates" / "showcase.html"
+CONSOLE_HTML_PATH = Path(__file__).resolve().parent / "templates" / "console.html"
 URBAN_TWIN_HTML_PATH = Path(__file__).resolve().parent / "templates" / "urban_twin.html"
-SIMULATOR_CONTROL_FILE = config._PROJECT_ROOT / ".run" / "simulator_control.json"
 
 
 @app.get("/api/mqtt/recent-messages")
@@ -816,19 +824,18 @@ def get_services_status():
     influx_count = influx_target.count() if influx_ok else 0
 
     # 3. Node-RED HTTP UI check
-    import httpx
     nodered_ok = False
     nodered_editor_ok = False
-    nr_base = f"http://127.0.0.1:{config.NODERED_PORT}"
+    nr_base = config.NODERED_URL
     for path_probe, flag in [("/ui/", "ui"), ("/", "ed")]:
         try:
-            resp = httpx.get(f"{nr_base}{path_probe}", timeout=0.5, follow_redirects=False)
+            resp = requests.get(f"{nr_base}{path_probe}", timeout=0.5, allow_redirects=False)
             if resp.status_code < 400:
                 if flag == "ui":
                     nodered_ok = True
                 else:
                     nodered_editor_ok = True
-        except (OSError, httpx.HTTPError) as e:
+        except requests.RequestException as e:
             logger.debug("Node-RED probe %s skipped: %s", path_probe, e)
 
     # 4. Simulator health via ingestion stats & node freshness
@@ -867,8 +874,8 @@ def get_services_status():
                 "status": "online" if (nodered_ok or nodered_editor_ok) else "offline",
                 "dashboard_reachable": nodered_ok,
                 "editor_reachable": nodered_editor_ok,
-                "ui_url": f"http://127.0.0.1:{config.NODERED_PORT}/ui/",
-                "editor_url": f"http://127.0.0.1:{config.NODERED_PORT}/",
+                "ui_url": f"{config.NODERED_URL}/ui/",
+                "editor_url": f"{config.NODERED_URL}/",
             },
             "simulator": {
                 "status": "active" if (simulator is not None or msg_count > 0) else "idle",
@@ -1044,7 +1051,7 @@ def get_urban_reservoirs():
 
 @app.get("/api/urban/historical/michaung")
 def get_urban_historical_michaung():
-    """Returns complete 144 hourly Cyclone Michaung rainfall observations from preserved CSV."""
+    """Returns the 144-hour Cyclone Michaung rainfall record (ERA5 reanalysis, not gauge readings)."""
     import csv
     michaung_path = config.PROCESSED_DIR / "chennai_michaung_hourly.csv"
     if not michaung_path.exists():
@@ -1068,7 +1075,7 @@ def get_urban_historical_michaung():
         "peak_hourly_mm_hr": round(peak, 2),
         "cumulative_mm": round(cum, 2),
         "station_coordinates": [80.2707, 13.0827],
-        "provenance": "ERA5_IMD_Calibrated (observed historical rainfall)",
+        "provenance": "Open-Meteo archive, ERA5 reanalysis (historical, gridded; not a rain gauge)",
         "records": records,
     }
 
@@ -1613,128 +1620,6 @@ def get_urban_scenario_result(scenario_id: str):
 
 @app.get("/", response_class=HTMLResponse)
 @app.get("/showcase", response_class=HTMLResponse)
-def get_showcase_dashboard():
-    """Serves the Unified Showcase Engineering Control Center."""
-    if not SHOWCASE_HTML_PATH.exists():
-        raise HTTPException(404, "Showcase dashboard template not found")
-    return FileResponse(SHOWCASE_HTML_PATH)
-
-
-@app.post("/api/showcase/scenario/{name}")
-def trigger_showcase_scenario(name: str):
-    """Activates controlled showcase scenarios for live demonstration across all 10 operational profiles."""
-    SIMULATOR_CONTROL_FILE.parent.mkdir(parents=True, exist_ok=True)
-    control_data = {"scenario": name, "timestamp": datetime.now(timezone.utc).isoformat(), "nodes": {}}
-
-    if name in ("normal", "normal_dry"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 25.0, "reset_level": 15.0, "drainage_k_override": 4.5},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 35.0, "reset_level": 18.0, "drainage_k_override": 6.0},
-        }
-        if scenario_ctrl and scenario_ctrl.is_running:
-            scenario_ctrl.stop()
-    elif name in ("heavy_surge", "rising_water"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 55.0, "drainage_k_override": 4.5},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 65.0, "drainage_k_override": 6.0},
-        }
-        if twin_engine:
-            twin_engine.apply_scenario_params("zone_01", inflow_rate=0.55)
-            twin_engine.apply_scenario_params("zone_02", inflow_rate=0.50)
-    elif name in ("drainage_obstruction", "drainage_blocked"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 30.0, "drainage_k_override": 1.5},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 40.0, "drainage_k_override": 2.0},
-        }
-    elif name in ("warning_breach", "warning_water"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 65.0, "reset_level": 36.0, "drainage_k_override": 4.5},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 75.0, "reset_level": 43.5, "drainage_k_override": 6.0},
-        }
-    elif name in ("critical_inundation", "critical_water"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 80.0, "reset_level": 43.5, "drainage_k_override": 4.5},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 90.0, "reset_level": 52.0, "drainage_k_override": 6.0},
-        }
-        if twin_engine:
-            twin_engine.apply_scenario_params("zone_01", inflow_rate=0.85)
-            twin_engine.apply_scenario_params("zone_02", inflow_rate=0.80)
-    elif name in ("node1_dropout", "sensor_dropout"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": True},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False},
-        }
-    elif name in ("node2_stale", "telemetry_stale"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False},
-            "node_02": {"paused": True, "disconnected": False, "sensor_fault": False},
-        }
-    elif name == "missing_data_recovery":
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 25.0, "drainage_k_override": 4.5},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 35.0, "drainage_k_override": 6.0},
-        }
-    elif name in ("rapid_reconnect", "reconnect"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False},
-        }
-    elif name in ("return_to_normal", "reset"):
-        control_data["nodes"] = {
-            "node_01": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 25.0, "drainage_k_override": 4.5},
-            "node_02": {"paused": False, "disconnected": False, "sensor_fault": False, "inflow_override": 35.0, "drainage_k_override": 6.0},
-        }
-    else:
-        raise HTTPException(400, f"Unknown showcase scenario: {name}. Available: normal, heavy_surge, drainage_obstruction, warning_breach, critical_inundation, node1_dropout, node2_stale, missing_data_recovery, rapid_reconnect, return_to_normal")
-
-    with open(SIMULATOR_CONTROL_FILE, "w") as f:
-        json.dump(control_data, f, indent=2)
-
-    logger.info("Activated showcase scenario '%s'", name)
-    return {"status": "activated", "scenario": name, "control": control_data}
-
-
-@app.post("/api/showcase/node/{node_id}/{action}")
-def control_showcase_node(node_id: str, action: str):
-    """Controls simulated node behavior (disconnect, reconnect, fault, pause)."""
-    SIMULATOR_CONTROL_FILE.parent.mkdir(parents=True, exist_ok=True)
-    control_data = {"timestamp": datetime.now(timezone.utc).isoformat(), "nodes": {}}
-
-    if SIMULATOR_CONTROL_FILE.exists():
-        try:
-            with open(SIMULATOR_CONTROL_FILE, "r") as f:
-                control_data = json.load(f)
-        except (OSError, json.JSONDecodeError) as e:
-            logger.debug("Ignoring stale simulator control file: %s", e)
-
-    if "nodes" not in control_data:
-        control_data["nodes"] = {}
-
-    targets = ["node_01", "node_02"] if node_id in ("both", "all") else [node_id]
-
-    for nid in targets:
-        if nid not in control_data["nodes"]:
-            control_data["nodes"][nid] = {}
-
-        if action == "disconnect":
-            control_data["nodes"][nid]["disconnected"] = True
-        elif action == "reconnect":
-            control_data["nodes"][nid]["disconnected"] = False
-            control_data["nodes"][nid]["sensor_fault"] = False
-            control_data["nodes"][nid]["paused"] = False
-        elif action == "sensor_fault":
-            control_data["nodes"][nid]["sensor_fault"] = True
-        elif action == "pause":
-            control_data["nodes"][nid]["paused"] = True
-        elif action == "resume":
-            control_data["nodes"][nid]["paused"] = False
-        else:
-            raise HTTPException(400, f"Unknown node action: {action}")
-
-    with open(SIMULATOR_CONTROL_FILE, "w") as f:
-        json.dump(control_data, f, indent=2)
-
-    logger.info("Showcase node control applied: %s -> %s", node_id, action)
-    return {"status": "applied", "node_id": node_id, "action": action, "control": control_data}
-
-
+def get_console():
+    """Serves the operator console: live twin, scenarios, validation, Chennai data, flood model, system."""
+    return FileResponse(CONSOLE_HTML_PATH)

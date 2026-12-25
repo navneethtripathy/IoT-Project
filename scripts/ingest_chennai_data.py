@@ -7,7 +7,8 @@ monitoring systems and open climate archives:
      - Automatic Rain Gauges (ARG) across Adyar, Cooum, Kosasthalaiyar, Kovalam basins.
      - Major reservoir storage metrics (Chembarambakkam, Poondi, RedHills, Cholavaram).
   2. Cyclone Michaung (Dec 1-6, 2023) extreme rainfall hourly time-series:
-     - Ground-calibrated hourly precipitation for Chennai (13.0827°N, 80.2707°E).
+     - Hourly precipitation from the Open-Meteo archive (ERA5 reanalysis grid point at
+       13.0827°N, 80.2707°E). Gridded model data, not a rain gauge.
 
 Outputs:
   - data/raw/cfm_dashboard_raw.json
@@ -58,10 +59,8 @@ RESERVOIR_NAMES = {
 
 
 def _create_ssl_context() -> ssl.SSLContext:
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
+    """Verifies certificates. Point SSL_CERT_FILE at a CA bundle if the portal's chain is incomplete."""
+    return ssl.create_default_context()
 
 
 def fetch_cfm_data() -> tuple[list[dict], list[dict], list[dict]]:
@@ -256,7 +255,7 @@ def process_michaung_hourly(michaung_data: dict) -> Path:
     precip = hourly.get("precipitation", [])
 
     cum_rainfall = 0.0
-    for t_str, p_val in zip(times, precip):
+    for t_str, p_val in zip(times, precip, strict=True):
         p_val = float(p_val) if p_val is not None else 0.0
         cum_rainfall += p_val
         rows.append({

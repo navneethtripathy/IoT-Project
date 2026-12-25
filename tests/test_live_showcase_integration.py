@@ -48,18 +48,13 @@ class TestLiveShowcaseIntegration:
             assert data["records_stored"] > 0
 
     def test_live_showcase_dashboard_html_rendering(self):
-        """Verifies Showcase Engineering Control Center HTML is served."""
+        """The operator console is served on its bookmarked path."""
         req = urllib.request.Request("http://127.0.0.1:8000/showcase")
         with urllib.request.urlopen(req, timeout=5) as resp:
             assert resp.status == 200
             html = resp.read().decode()
             assert "CivicTwin-R" in html
-            assert "System Topology" in html
-            assert "Dual-Node Telemetry" in html
-            assert "Digital Twin ODE" in html
-            assert "Missing-Data Reconstruction" in html
-            assert "Chennai Basin" in html
-            assert "Showcase Mode" in html or "Showcase Laboratory" in html
+            assert "/static/console/main.js" in html
 
     def test_live_mqtt_end_to_end_publish_ingest_persist(self):
         """Publishes real MQTT packet over TCP socket and confirms database persistence."""
@@ -97,11 +92,11 @@ class TestLiveShowcaseIntegration:
 
     def test_live_showcase_scenario_triggers(self):
         """Tests that showcase scenarios update system control parameters."""
-        req = urllib.request.Request("http://127.0.0.1:8000/api/showcase/scenario/rising_water", method="POST")
+        req = urllib.request.Request("http://127.0.0.1:8000/api/showcase/scenario/heavy_surge", method="POST")
         with urllib.request.urlopen(req, timeout=5) as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode())
-            assert data["scenario"] == "rising_water"
+            assert data["scenario"] == "heavy_surge"
             assert data["status"] == "activated"
 
     def test_live_node_red_reachability(self):
@@ -120,6 +115,28 @@ class TestLiveShowcaseIntegration:
             assert data["tank_id"] == "tank_01"
             assert len(data["predicted_levels_cm"]) > 10
             assert data["provenance"] == "TWIN_ESTIMATED"
+
+    def test_fault_reaches_the_node_and_the_twin(self):
+        """A fault injected through the API must show up in the twin, not just return 200."""
+        def post(action):
+            url = f"http://127.0.0.1:8000/api/showcase/node/node_01/{action}"
+            urllib.request.urlopen(urllib.request.Request(url, method="POST"), timeout=5).close()
+
+        def wait_for(fault):
+            deadline = time.time() + 25
+            while time.time() < deadline:
+                with urllib.request.urlopen("http://127.0.0.1:8000/api/twin/state", timeout=5) as resp:
+                    if json.loads(resp.read().decode())["tanks"][0]["sensor_fault"] is fault:
+                        return True
+                time.sleep(1)
+            return False
+
+        post("sensor_fault")
+        try:
+            assert wait_for(True), "the simulated node never received the fault"
+        finally:
+            post("reconnect")
+        assert wait_for(False), "the simulated node never recovered"
 
     def test_live_urban_twin_and_service_status(self):
         """Verifies live /urban-twin page, /api/services/status, and /api/urban/scenario execution."""

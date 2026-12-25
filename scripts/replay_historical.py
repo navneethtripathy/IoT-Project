@@ -84,16 +84,16 @@ class HistoricalReplayController:
         cum_rain = float(row.get("cumulative_rainfall_mm", 0.0))
         timestamp_str = row.get("timestamp_local", "")
 
-        # Water level proxy in cm (scaled from historical rainfall observations for pipeline replay)
+        # Water level proxy in cm (scaled from the ERA5 reanalysis rainfall record for pipeline replay)
         # Note: Rainfall is not a direct physical measurement of river stage; this serves as a
-        # calibrated replay stream for resilience testing.
+        # pipeline test stream, stored under its own zone so it cannot mix with a live tank.
         water_level_cm = min(30.0, max(2.0, (cum_rain / 370.0) * 28.0 + 2.0))
         water_level_pct = (water_level_cm / 30.0) * 100.0
 
         telemetry_payload = {
             "schema_version": "1.0",
             "device_id": "chennai_historical_station_01",
-            "zone_id": "zone_01",
+            "zone_id": "historical_replay",
             "sequence": self._current_index,
             "timestamp": timestamp_str + ":00+05:30" if len(timestamp_str) == 16 else timestamp_str,
             "distance_cm": round(30.0 - water_level_cm, 2),

@@ -4,12 +4,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CivicTwin-R — Chennai 3D Urban Flood Digital Twin</title>
-  <script src="/static/vendor/tailwindcss.js"></script>
+  <title>City map · CivicTwin-R</title>
   <link href="/static/vendor/maplibre-gl.css" rel="stylesheet" />
   <script src="/static/vendor/maplibre-gl.js"></script>
-  <link href="/static/css/obsidian_ocean.css" rel="stylesheet" />
-  <script src="/static/js/ui_core.js"></script>
+  <link href="/static/css/map.css" rel="stylesheet" />
+  <link href="/static/css/map-utilities.css" rel="stylesheet" />
   <style>
     html,
     body {
@@ -34,13 +33,13 @@
     }
 
     .ut-drawer {
-      background-color: rgba(12, 17, 24, 0.96);
+      background-color: rgba(13, 18, 24, 0.96);
       border-color: var(--border-subtle);
       transition: transform var(--dur-panel) var(--ease-quint), opacity var(--dur-panel) var(--ease-quint);
     }
 
     .ut-float-panel {
-      background-color: rgba(12, 17, 24, 0.92);
+      background-color: rgba(13, 18, 24, 0.92);
       border: 1px solid var(--border-subtle);
       backdrop-filter: blur(8px);
       border-radius: 8px;
@@ -67,15 +66,15 @@
       transform: translateY(-1px);
     }
 
-    /* Hide top bar if embedded inside Showcase overview preview */
-    body.is-embedded #ut-header {
-      display: none !important;
-    }
+
+    :root { --header-h: 57px; }
+    @media (max-width: 1279px) { :root { --header-h: 101px; } }
+    #ut-header nav a[aria-current] { scroll-margin: 0 40px; }
 
     @media (max-width: 1200px) {
       #left-drawer {
         position: fixed;
-        top: 48px;
+        top: var(--header-h);
         bottom: 0;
         left: 0;
         z-index: 40;
@@ -84,7 +83,7 @@
 
       #right-drawer {
         position: fixed;
-        top: 48px;
+        top: var(--header-h);
         bottom: 0;
         right: 0;
         z-index: 40;
@@ -98,54 +97,35 @@
 
   <!-- TOP COMMAND HEADER -->
   <header id="ut-header"
-    class="h-12 ct-nav px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-3 shrink-0 z-30">
-    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
-      <a href="/showcase" class="flex items-center gap-2 text-[#F4F6F8] hover:opacity-90 transition shrink-0"
-        aria-label="CivicTwin-R Overview">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <rect x="2.5" y="2.5" width="19" height="19" rx="4" stroke="#344050" stroke-width="1.5" />
-          <path d="M5 14.5C7.5 11.5 10.5 11.5 12 13.5C13.5 15.5 16.5 15.5 19 12.5" stroke="#36C2C9" stroke-width="1.75"
-            stroke-linecap="round" />
-          <path d="M5 10C7.5 7.5 10.5 7.5 12 9.2C13.5 10.9 16.5 10.9 19 8.5" stroke="#62B5F5" stroke-width="1.5"
-            stroke-linecap="round" />
-        </svg>
-        <span class="font-semibold text-sm tracking-tight whitespace-nowrap">CivicTwin-R</span>
-      </a>
-      <span
-        class="hidden 2xl:inline-block whitespace-nowrap text-[11px] mono text-[#738196] pl-2 border-l border-[#253140]">
-        South Chennai · EPSG:32644 · 150 m
-      </span>
-    </div>
+    class="ct-nav px-3 sm:px-4 flex flex-wrap items-center justify-between gap-x-3 shrink-0 z-30">
+    <a href="/" class="font-semibold text-base whitespace-nowrap shrink-0">CivicTwin-R</a>
 
-    <!-- UNIFIED PRODUCT NAVIGATION -->
-    <nav class="hidden xl:flex items-center gap-0.5 shrink-0" aria-label="Primary navigation">
-      <a href="/showcase#urbantwin" class="ct-nav-link whitespace-nowrap">Overview</a>
-      <a href="/urban-twin" class="ct-nav-link is-active whitespace-nowrap" aria-current="page">Urban Explorer</a>
-      <a href="/showcase#urbanscenarios" class="ct-nav-link whitespace-nowrap">Scenarios</a>
-      <a href="/showcase#impact" class="ct-nav-link whitespace-nowrap">Impact</a>
-      <a href="/showcase#chennai" class="ct-nav-link whitespace-nowrap">Historical</a>
-      <a href="/showcase#twin3d" class="ct-nav-link whitespace-nowrap">IoT Lab</a>
-      <a href="/showcase#twin" class="ct-nav-link whitespace-nowrap">Research</a>
-      <a href="/showcase#overview" class="ct-nav-link whitespace-nowrap">System</a>
-      <a href="/showcase#reports" class="ct-nav-link whitespace-nowrap">Reports</a>
+    <nav class="order-3 xl:order-none basis-full xl:basis-0 grow min-w-0 h-11 xl:h-14 -mx-3 px-1 xl:mx-0 flex items-stretch gap-1 overflow-x-auto no-scrollbar" aria-label="Main">
+      <a href="/#twin" class="ct-nav-link whitespace-nowrap">Tank twin</a>
+      <a href="/#scenarios" class="ct-nav-link whitespace-nowrap">Scenarios</a>
+      <a href="/#validation" class="ct-nav-link whitespace-nowrap">Validation</a>
+      <a href="/#chennai" class="ct-nav-link whitespace-nowrap">Rainfall and reservoirs</a>
+      <a href="/#flood" class="ct-nav-link whitespace-nowrap">Flood model</a>
+      <a href="/#system" class="ct-nav-link whitespace-nowrap">System</a>
+      <a href="/urban-twin" class="ct-nav-link is-active whitespace-nowrap" aria-current="page">City map</a>
     </nav>
 
     <!-- LIVE GEOGRAPHICAL SEARCH + WORKSPACE TOGGLES -->
-    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
-      <div class="relative w-28 sm:w-44 xl:w-52">
+    <div class="flex items-center gap-1.5 sm:gap-2 h-14 shrink-0">
+      <div class="relative w-24 sm:w-44 xl:w-52">
         <label for="urban-search-input" class="sr-only">Search South Chennai locations</label>
         <input id="urban-search-input" type="text" role="combobox" aria-expanded="false"
           aria-controls="search-results-box" placeholder="Search..." autocomplete="off"
           class="ct-input w-full pr-6 py-1 text-xs" />
-        <span class="hidden sm:inline absolute right-2.5 top-1.5 text-[#738196] text-xs pointer-events-none"
+        <span class="hidden sm:inline absolute right-2.5 top-1.5 text-[#7d8b99] text-xs pointer-events-none"
           aria-hidden="true">/</span>
         <div id="search-results-box" role="listbox"
-          class="hidden absolute right-0 sm:left-0 w-64 sm:w-full top-9 bg-[#111821] border border-[#344050] rounded-lg shadow-2xl max-h-64 overflow-y-auto z-50 divide-y divide-[#253140] text-xs">
+          class="hidden absolute right-0 sm:left-0 w-64 sm:w-full top-9 bg-[#141b23] border border-[#374556] rounded-lg shadow-2xl max-h-64 overflow-y-auto z-50 divide-y divide-[#232e3a] text-xs">
         </div>
       </div>
 
       <button type="button" onclick="toggleDemoTour()"
-        class="hidden md:inline-flex ct-btn ct-btn-sm px-2 text-[#36C2C9]" title="Guided Demo Walkthrough">Demo</button>
+        class="hidden md:inline-flex ct-btn ct-btn-sm px-2 text-[#A3B0BD]" title="Guided Demo Walkthrough">Demo</button>
       <button type="button" onclick="toggleDrawer('left')" class="ct-btn ct-btn-sm px-2 sm:px-2.5"
         aria-label="Toggle Scenario Controls" title="Toggle Scenario Studio">Controls</button>
       <button type="button" onclick="toggleDrawer('right')" class="ct-btn ct-btn-sm px-2 sm:px-2.5"
@@ -158,10 +138,10 @@
 
     <!-- LEFT COLLAPSIBLE PANEL: SCENARIO STUDIO -->
     <aside id="left-drawer" class="ut-drawer w-[300px] border-r flex flex-col overflow-y-auto shrink-0">
-      <div class="p-3.5 border-b border-[#253140] space-y-3">
+      <div class="p-3.5 border-b border-[#232e3a] space-y-3">
         <div class="flex items-center justify-between">
-          <h1 class="ct-label">Scenario Controls</h1>
-          <span class="text-[11px] mono text-[#36C2C9]">Landlab 2D</span>
+          <h1 class="ct-label">Scenario</h1>
+          <span class="text-[11px] mono text-[#A3B0BD]">150 m grid</span>
         </div>
 
         <div>
@@ -181,17 +161,17 @@
         <!-- GROUPED PARAMETER INPUTS (Slider + Synchronized Numeric Value with Units) -->
         <div class="space-y-3 pt-1">
           <!-- Group 1: Atmospheric Forcing -->
-          <div class="space-y-2 pb-2.5 border-b border-[#253140]">
-            <div class="ct-label">Precipitation Forcing</div>
+          <div class="space-y-2 pb-2.5 border-b border-[#232e3a]">
+            <div class="ct-label">Rain</div>
             <div>
               <div class="flex justify-between items-center text-xs mb-1">
-                <label for="sl-rain" class="text-[#A0ADBD]">Rainfall Intensity</label>
+                <label for="sl-rain" class="text-[#a3b0bd]">Rainfall</label>
                 <div class="flex items-center gap-1 mono text-[11px]">
                   <input id="num-rain" type="number" min="0" max="200" step="5" value="45"
                     oninput="syncFromNumber('rain')"
-                    class="w-12 bg-[#080B10] border border-[#253140] rounded px-1 py-0.5 text-right text-[#F4F6F8]"
+                    class="w-12 bg-[#0d1218] border border-[#232e3a] rounded px-1 py-0.5 text-right text-[#e9eef3]"
                     aria-label="Rainfall intensity in mm per hour" />
-                  <span id="val-rain" class="text-[#62B5F5]">mm/hr</span>
+                  <span id="val-rain" class="text-[#a3b0bd]">mm/hr</span>
                 </div>
               </div>
               <input id="sl-rain" type="range" min="0" max="200" step="5" value="45" oninput="syncFromSlider('rain')"
@@ -199,13 +179,13 @@
             </div>
             <div>
               <div class="flex justify-between items-center text-xs mb-1">
-                <label for="sl-dur" class="text-[#A0ADBD]">Storm Duration</label>
+                <label for="sl-dur" class="text-[#a3b0bd]">Duration</label>
                 <div class="flex items-center gap-1 mono text-[11px]">
                   <input id="num-dur" type="number" min="1" max="24" step="0.5" value="4"
                     oninput="syncFromNumber('dur')"
-                    class="w-12 bg-[#080B10] border border-[#253140] rounded px-1 py-0.5 text-right text-[#F4F6F8]"
+                    class="w-12 bg-[#0d1218] border border-[#232e3a] rounded px-1 py-0.5 text-right text-[#e9eef3]"
                     aria-label="Storm duration in hours" />
-                  <span id="val-dur" class="text-[#62B5F5]">hrs</span>
+                  <span id="val-dur" class="text-[#a3b0bd]">hrs</span>
                 </div>
               </div>
               <input id="sl-dur" type="range" min="1" max="24" step="0.5" value="4" oninput="syncFromSlider('dur')"
@@ -214,17 +194,17 @@
           </div>
 
           <!-- Group 2: Catchment & Drainage Assumptions -->
-          <div class="space-y-2 pb-2.5 border-b border-[#253140]">
-            <div class="ct-label">Catchment &amp; Drainage</div>
+          <div class="space-y-2 pb-2.5 border-b border-[#232e3a]">
+            <div class="ct-label">Ground and drains</div>
             <div>
               <div class="flex justify-between items-center text-xs mb-1">
-                <label for="sl-drain" class="text-[#A0ADBD]">Drainage Efficiency</label>
+                <label for="sl-drain" class="text-[#a3b0bd]">Drainage efficiency</label>
                 <div class="flex items-center gap-1 mono text-[11px]">
                   <input id="num-drain" type="number" min="10" max="200" step="5" value="100"
                     oninput="syncFromNumber('drain')"
-                    class="w-12 bg-[#080B10] border border-[#253140] rounded px-1 py-0.5 text-right text-[#F4F6F8]"
+                    class="w-12 bg-[#0d1218] border border-[#232e3a] rounded px-1 py-0.5 text-right text-[#e9eef3]"
                     aria-label="Drainage efficiency percentage" />
-                  <span id="val-drain" class="text-[#43C59E]">%</span>
+                  <span id="val-drain" class="text-[#a3b0bd]">%</span>
                 </div>
               </div>
               <input id="sl-drain" type="range" min="10" max="200" step="5" value="100"
@@ -232,13 +212,13 @@
             </div>
             <div>
               <div class="flex justify-between items-center text-xs mb-1">
-                <label for="sl-infil" class="text-[#A0ADBD]">Soil Infiltration</label>
+                <label for="sl-infil" class="text-[#a3b0bd]">Infiltration</label>
                 <div class="flex items-center gap-1 mono text-[11px]">
                   <input id="num-infil" type="number" min="0" max="25" step="0.5" value="5"
                     oninput="syncFromNumber('infil')"
-                    class="w-12 bg-[#080B10] border border-[#253140] rounded px-1 py-0.5 text-right text-[#F4F6F8]"
+                    class="w-12 bg-[#0d1218] border border-[#232e3a] rounded px-1 py-0.5 text-right text-[#e9eef3]"
                     aria-label="Soil infiltration rate in mm per hour" />
-                  <span id="val-infil" class="text-[#36C2C9]">mm/hr</span>
+                  <span id="val-infil" class="text-[#a3b0bd]">mm/hr</span>
                 </div>
               </div>
               <input id="sl-infil" type="range" min="0" max="25" step="0.5" value="5" oninput="syncFromSlider('infil')"
@@ -246,13 +226,13 @@
             </div>
             <div>
               <div class="flex justify-between items-center text-xs mb-1">
-                <label for="sl-mann" class="text-[#A0ADBD]">Manning Roughness</label>
+                <label for="sl-mann" class="text-[#a3b0bd]">Manning roughness</label>
                 <div class="flex items-center gap-1 mono text-[11px]">
                   <input id="num-mann" type="number" min="0.02" max="0.12" step="0.005" value="0.045"
                     oninput="syncFromNumber('mann')"
-                    class="w-14 bg-[#080B10] border border-[#253140] rounded px-1 py-0.5 text-right text-[#F4F6F8]"
+                    class="w-14 bg-[#0d1218] border border-[#232e3a] rounded px-1 py-0.5 text-right text-[#e9eef3]"
                     aria-label="Manning roughness coefficient" />
-                  <span id="val-mann" class="text-[#738196]">n</span>
+                  <span id="val-mann" class="text-[#a3b0bd]">n</span>
                 </div>
               </div>
               <input id="sl-mann" type="range" min="0.02" max="0.12" step="0.005" value="0.045"
@@ -262,16 +242,16 @@
 
           <!-- Group 3: Upstream Boundary Inflow & Initial Condition -->
           <div class="space-y-2">
-            <div class="ct-label">Boundary &amp; Initial State</div>
+            <div class="ct-label">Upstream and starting water</div>
             <div>
               <div class="flex justify-between items-center text-xs mb-1">
-                <label for="sl-spill" class="text-[#A0ADBD]">Chembarambakkam Release</label>
+                <label for="sl-spill" class="text-[#a3b0bd]">Chembarambakkam release</label>
                 <div class="flex items-center gap-1 mono text-[11px]">
                   <input id="num-spill" type="number" min="0" max="40000" step="1000" value="0"
                     oninput="syncFromNumber('spill')"
-                    class="w-14 bg-[#080B10] border border-[#253140] rounded px-1 py-0.5 text-right text-[#F4F6F8]"
+                    class="w-14 bg-[#0d1218] border border-[#232e3a] rounded px-1 py-0.5 text-right text-[#e9eef3]"
                     aria-label="Chembarambakkam spillway release in cusecs" />
-                  <span id="val-spill" class="text-[#E9B65C]">cfs</span>
+                  <span id="val-spill" class="text-[#a3b0bd]">cfs</span>
                 </div>
               </div>
               <input id="sl-spill" type="range" min="0" max="40000" step="1000" value="0"
@@ -279,13 +259,13 @@
             </div>
             <div>
               <div class="flex justify-between items-center text-xs mb-1">
-                <label for="sl-initd" class="text-[#A0ADBD]">Initial Ponded Depth</label>
+                <label for="sl-initd" class="text-[#a3b0bd]">Water already standing</label>
                 <div class="flex items-center gap-1 mono text-[11px]">
                   <input id="num-initd" type="number" min="0" max="2" step="0.05" value="0"
                     oninput="syncFromNumber('initd')"
-                    class="w-14 bg-[#080B10] border border-[#253140] rounded px-1 py-0.5 text-right text-[#F4F6F8]"
+                    class="w-14 bg-[#0d1218] border border-[#232e3a] rounded px-1 py-0.5 text-right text-[#e9eef3]"
                     aria-label="Initial water depth in meters" />
-                  <span class="text-[#36C2C9]">m</span>
+                  <span class="text-[#A3B0BD]">m</span>
                 </div>
               </div>
               <input id="sl-initd" type="range" min="0" max="2" step="0.05" value="0" oninput="syncFromSlider('initd')"
@@ -293,23 +273,23 @@
             </div>
           </div>
 
-          <div id="param-dirty-note" class="hidden text-[11px] text-[#E9B65C] mono">
-            Parameters adjusted — execute model to update grid.
+          <div id="param-dirty-note" class="hidden text-[11px] text-[#dfa338] mono">
+            Settings changed. Run the model to update the map.
           </div>
 
           <button id="btn-run-sim" type="button" onclick="runCustomScenario()"
             class="ct-btn ct-btn-primary w-full py-2 text-xs">
-            Run 2D OverlandFlow Model
+            Run model
           </button>
 
           <div id="sim-error-box" role="alert"
-            class="hidden text-xs bg-[#1A0D10] border border-[#F16D75]/60 text-[#F16D75] rounded-md px-2.5 py-2"></div>
+            class="hidden text-xs bg-[#1A0D10] border border-[#eb6263]/60 text-[#eb6263] rounded-md px-2.5 py-2"></div>
         </div>
       </div>
 
       <!-- SCENARIO COMPARISON -->
-      <div class="p-3.5 border-b border-[#253140] space-y-2.5">
-        <div class="ct-label">Counterfactual Comparison</div>
+      <div class="p-3.5 border-b border-[#232e3a] space-y-2.5">
+        <div class="ct-label">Compare two scenarios</div>
         <div class="grid grid-cols-2 gap-1.5">
           <select id="cmp-base" aria-label="Baseline comparison scenario" class="ct-select text-[11px] py-1">
             <option value="heavy_rainfall" selected>Heavy Rain</option>
@@ -325,20 +305,20 @@
         </div>
         <div class="grid grid-cols-2 gap-1.5">
           <button type="button" onclick="runScenarioCompare()" class="ct-btn ct-btn-sm text-[11px]">
-            Compare Impact Delta
+            Compare
           </button>
           <button type="button" onclick="toggleComparisonWorkspace()" id="btn-swipe-cmp"
-            class="ct-btn ct-btn-sm text-[11px] text-[#36C2C9]">
-            Swipe Split Map
+            class="ct-btn ct-btn-sm text-[11px] text-[#A3B0BD]">
+            Split map
           </button>
         </div>
         <div id="compare-output"
-          class="hidden text-[11px] mono bg-[#080B10] p-2.5 rounded border border-[#253140] space-y-1"></div>
+          class="hidden text-[11px] mono bg-[#0d1218] p-2.5 rounded border border-[#232e3a] space-y-1"></div>
       </div>
 
       <!-- SAVE & EXPORT (COMPLETE CRUD + PDF REPORT) -->
       <div class="p-3.5 space-y-2.5">
-        <div class="ct-label">Scenario Library &amp; Reports</div>
+        <div class="ct-label">Saved scenarios and reports</div>
         <div class="flex gap-1.5">
           <input id="save-name-input" type="text" placeholder="Preset name..." class="ct-input flex-1 text-xs py-1"
             aria-label="Preset name" />
@@ -354,24 +334,24 @@
           <button type="button" onclick="toggleRenamePrompt()"
             class="ct-btn ct-btn-sm text-[10.5px] py-1">Rename</button>
           <button type="button" onclick="requestDeleteSaved()"
-            class="ct-btn ct-btn-sm text-[10.5px] py-1 text-[#F16D75]">Delete</button>
+            class="ct-btn ct-btn-sm text-[10.5px] py-1 text-[#eb6263]">Delete</button>
         </div>
         <div id="saved-crud-confirm"
-          class="hidden bg-[#080B10] border border-[#344050] rounded p-2 space-y-1.5 text-[11px]"></div>
-        <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#253140]">
+          class="hidden bg-[#0d1218] border border-[#374556] rounded p-2 space-y-1.5 text-[11px]"></div>
+        <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-[#232e3a]">
           <button type="button" onclick="downloadPdfReport()"
-            class="ct-btn ct-btn-primary ct-btn-sm text-[11px] col-span-2">Download PDF Report</button>
+            class="ct-btn ct-btn-primary ct-btn-sm text-[11px] col-span-2">PDF report</button>
           <button type="button" onclick="exportActive('geojson')"
-            class="ct-btn ct-btn-sm text-[#62B5F5]">GeoJSON</button>
-          <button type="button" onclick="exportCsvReport()" class="ct-btn ct-btn-sm text-[#36C2C9]">Export CSV</button>
+            class="ct-btn ct-btn-sm text-[#338ced]">GeoJSON</button>
+          <button type="button" onclick="exportCsvReport()" class="ct-btn ct-btn-sm text-[#A3B0BD]">CSV</button>
           <button type="button" onclick="exportActive('summary')"
-            class="ct-btn ct-btn-sm text-[#A0ADBD] col-span-2">Export Summary JSON</button>
+            class="ct-btn ct-btn-sm text-[#a3b0bd] col-span-2">Summary JSON</button>
         </div>
       </div>
     </aside>
 
     <!-- CENTER INTERACTIVE 3D GEOSPATIAL CANVAS -->
-    <main class="flex-1 relative bg-[#080B10] min-w-0">
+    <main class="flex-1 relative bg-[#0d1218] min-w-0">
       <div id="map" class="w-full h-full"></div>
 
       <!-- SIDE-BY-SIDE / SWIPE COMPARISON OVERLAY -->
@@ -381,19 +361,19 @@
           <div id="map-alt" class="w-full h-full"></div>
         </div>
         <div id="compare-divider-line"
-          class="absolute top-0 bottom-0 w-0.5 bg-[#62B5F5] shadow-[0_0_12px_rgba(98,181,245,0.6)] pointer-events-none"
+          class="absolute top-0 bottom-0 w-0.5 bg-[#338ced] pointer-events-none"
           style="left: 50%;"></div>
         <div
           class="pointer-events-auto absolute top-14 left-1/2 -translate-x-1/2 ut-float-panel px-3 py-1.5 flex items-center gap-3 text-[11px] mono shadow-2xl">
-          <span class="text-[#A0ADBD]">L: <strong id="cmp-left-lbl" class="text-[#F4F6F8]">Baseline</strong></span>
+          <span class="text-[#a3b0bd]">L: <strong id="cmp-left-lbl" class="text-[#e9eef3]">Baseline</strong></span>
           <label for="compare-swipe-range" class="sr-only">Swipe comparison divider</label>
           <input id="compare-swipe-range" type="range" min="10" max="90" value="50"
             oninput="updateCompareSwipe(this.value)" class="ct-slider w-24" />
-          <span class="text-[#36C2C9]">R: <strong id="cmp-right-lbl" class="text-[#F4F6F8]">Alternate</strong></span>
+          <span class="text-[#A3B0BD]">R: <strong id="cmp-right-lbl" class="text-[#e9eef3]">Alternate</strong></span>
           <button type="button" onclick="toggleDeltaRasterMode()" id="btn-delta-raster"
-            class="ct-btn ct-btn-sm py-0.5 text-[10px]">Delta Overlay</button>
+            class="ct-btn ct-btn-sm py-0.5 text-[10px]">Show difference</button>
           <button type="button" onclick="toggleComparisonWorkspace(false)"
-            class="ct-btn ct-btn-sm py-0.5 text-[10px] text-[#F16D75]">Exit Compare</button>
+            class="ct-btn ct-btn-sm py-0.5 text-[10px] text-[#eb6263]">Close</button>
         </div>
       </div>
 
@@ -402,35 +382,35 @@
         <div
           class="pointer-events-auto inline-flex max-w-full items-center gap-1 ut-float-panel px-2 py-1 overflow-x-auto no-scrollbar">
           <span
-            class="text-[10px] mono uppercase tracking-wider text-[#738196] pr-1.5 border-r border-[#253140] shrink-0">Focus</span>
+            class="text-[10px] mono uppercase tracking-wider text-[#7d8b99] pr-1.5 border-r border-[#232e3a] shrink-0">Focus</span>
           <button type="button" onclick="flyToLocation('velachery')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Velachery</button>
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Velachery</button>
           <button type="button" onclick="flyToLocation('pallikaranai')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Pallikaranai</button>
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Pallikaranai</button>
           <button type="button" onclick="flyToLocation('adyar')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Adyar
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Adyar
             Estuary</button>
           <button type="button" onclick="flyToLocation('saidapet')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Saidapet</button>
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Saidapet</button>
           <button type="button" onclick="flyToLocation('madipakkam')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Madipakkam</button>
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Madipakkam</button>
           <button type="button" onclick="flyToLocation('perungudi')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Perungudi</button>
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Perungudi</button>
           <button type="button" onclick="flyToLocation('porur')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Porur</button>
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Porur</button>
           <button type="button" onclick="flyToLocation('pallavaram')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Pallavaram</button>
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Pallavaram</button>
           <button type="button" onclick="flyToLocation('tambaram')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#A0ADBD] hover:text-[#F4F6F8] hover:bg-[#17212D] transition shrink-0">Tambaram</button>
+            class="px-2 py-0.5 rounded text-[11px] text-[#a3b0bd] hover:text-[#e9eef3] hover:bg-[#1a232d] transition shrink-0">Tambaram</button>
           <button type="button" onclick="flyToLocation('chembarambakkam')"
-            class="px-2 py-0.5 rounded text-[11px] text-[#62B5F5] hover:bg-[#17212D] transition shrink-0">Chembarambakkam</button>
-          <span class="border-l border-[#253140] pl-1.5 flex items-center gap-1 shrink-0">
+            class="px-2 py-0.5 rounded text-[11px] text-[#338ced] hover:bg-[#1a232d] transition shrink-0">Chembarambakkam</button>
+          <span class="border-l border-[#232e3a] pl-1.5 flex items-center gap-1 shrink-0">
             <select id="viewpoints-select" onchange="jumpSavedViewpoint(this.value)" aria-label="Saved viewpoints"
-              class="bg-transparent text-[11px] text-[#A0ADBD] outline-none">
+              class="bg-transparent text-[11px] text-[#a3b0bd] outline-none">
               <option value="">Viewpoints...</option>
             </select>
             <button type="button" onclick="saveCurrentViewpoint()"
-              class="px-1.5 py-0.5 rounded text-[10.5px] text-[#36C2C9] hover:bg-[#17212D]"
+              class="px-1.5 py-0.5 rounded text-[10.5px] text-[#A3B0BD] hover:bg-[#1a232d]"
               title="Save current camera viewpoint">+View</button>
           </span>
         </div>
@@ -439,17 +419,17 @@
       <!-- LIGHTWEIGHT GUIDED DEMONSTRATION TOUR DOCK -->
       <div id="demo-guide-dock"
         class="hidden absolute top-14 left-3 z-20 w-72 ut-float-panel p-3 text-xs space-y-2 shadow-2xl">
-        <div class="flex items-center justify-between border-b border-[#253140] pb-1.5">
-          <span class="ct-label text-[#36C2C9]">Guided Showcase (<span id="demo-step-num">1</span>/13)</span>
+        <div class="flex items-center justify-between border-b border-[#232e3a] pb-1.5">
+          <span class="ct-label text-[#A3B0BD]">Guided tour (<span id="demo-step-num">1</span>/8)</span>
           <button type="button" onclick="toggleDemoTour(false)"
-            class="text-[#738196] hover:text-[#F4F6F8] text-[11px]">Close</button>
+            class="text-[#7d8b99] hover:text-[#e9eef3] text-[11px]">Close</button>
         </div>
-        <div id="demo-step-title" class="font-medium text-[#F4F6F8]">Loading step...</div>
-        <p id="demo-step-desc" class="text-[11px] text-[#A0ADBD] leading-relaxed"></p>
+        <div id="demo-step-title" class="font-medium text-[#e9eef3]">Loading step...</div>
+        <p id="demo-step-desc" class="text-[11px] text-[#a3b0bd] leading-relaxed"></p>
         <div class="flex items-center justify-between pt-1">
           <button type="button" onclick="stepDemoTour(-1)" class="ct-btn ct-btn-sm py-0.5 text-[11px]">Prev</button>
           <button type="button" onclick="executeDemoStepAction()"
-            class="ct-btn ct-btn-primary ct-btn-sm py-0.5 text-[11px]">Run Step</button>
+            class="ct-btn ct-btn-primary ct-btn-sm py-0.5 text-[11px]">Show me</button>
           <button type="button" onclick="stepDemoTour(1)" class="ct-btn ct-btn-sm py-0.5 text-[11px]">Next</button>
         </div>
       </div>
@@ -457,10 +437,10 @@
       <!-- TOP-RIGHT MAP & LAYER CONTROLS -->
       <div class="absolute top-3 right-3 z-10 flex flex-col gap-1.5">
         <button id="btn-layers" type="button" onclick="toggleLayerMenu()" aria-expanded="false"
-          aria-controls="layer-popover" class="ct-btn ct-btn-sm text-[#62B5F5]">Layers</button>
+          aria-controls="layer-popover" class="ct-btn ct-btn-sm text-[#338ced]">Layers</button>
         <button id="btn-terrain" type="button" onclick="cycleTerrainExaggeration()"
-          class="ct-btn ct-btn-sm text-[#36C2C9]" title="Cycle Copernicus 3D elevation scale">3D DEM 3x</button>
-        <button id="btn-tilt" type="button" onclick="toggle3DPitch()" class="ct-btn ct-btn-sm">3D Pitch</button>
+          class="ct-btn ct-btn-sm text-[#A3B0BD]" title="Cycle Copernicus 3D elevation scale">Relief 3x</button>
+        <button id="btn-tilt" type="button" onclick="toggle3DPitch()" class="ct-btn ct-btn-sm">Tilt</button>
         <button type="button" onclick="resetNorth()" class="ct-btn ct-btn-sm"
           title="Align camera due North">North</button>
         <button type="button" onclick="resetOverview()" class="ct-btn ct-btn-sm">Reset</button>
@@ -470,87 +450,71 @@
       <!-- LAYER MANAGER POPOVER -->
       <div id="layer-popover"
         class="hidden absolute top-3 right-24 z-20 w-68 ut-float-panel p-3 text-xs space-y-1.5 shadow-2xl">
-        <div class="flex justify-between items-center border-b border-[#253140] pb-1.5">
-          <span class="ct-label">Geospatial &amp; Flood Layers</span>
+        <div class="flex justify-between items-center border-b border-[#232e3a] pb-1.5">
+          <span class="ct-label">Map layers</span>
           <button type="button" onclick="toggleLayerMenu()" aria-label="Close layer menu"
-            class="text-[#738196] hover:text-[#F4F6F8] px-1">Close</button>
+            class="text-[#7d8b99] hover:text-[#e9eef3] px-1">Close</button>
         </div>
-        <div class="space-y-1 pb-1.5 border-b border-[#253140]">
+        <div class="space-y-1 pb-1.5 border-b border-[#232e3a]">
           <div class="flex justify-between items-center text-[11px]">
-            <span class="text-[#A0ADBD]">Flood Raster Mode</span>
+            <span class="text-[#a3b0bd]">Flood depth shown</span>
             <select id="flood-depth-mode" onchange="updateFloodRasterMode(this.value)"
-              class="bg-[#080B10] border border-[#253140] rounded px-1.5 py-0.5 text-[10.5px] text-[#62B5F5]">
-              <option value="final" selected>Final Step Depth</option>
-              <option value="max">Peak Max Depth</option>
+              class="bg-[#0d1218] border border-[#232e3a] rounded px-1.5 py-0.5 text-[10.5px] text-[#338ced]">
+              <option value="final" selected>At the end</option>
+              <option value="max">Deepest reached</option>
             </select>
           </div>
           <div class="flex justify-between items-center text-[11px] gap-2">
-            <label for="flood-opacity-sl" class="text-[#A0ADBD] shrink-0">Overlay Opacity</label>
+            <label for="flood-opacity-sl" class="text-[#a3b0bd] shrink-0">Opacity</label>
             <input id="flood-opacity-sl" type="range" min="0.15" max="0.95" step="0.05" value="0.50"
               oninput="setFloodOpacity(this.value)" class="ct-slider w-24" />
           </div>
         </div>
-        <label class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Flood
-            Depth Raster</span><input type="checkbox" checked onchange="toggleMapLayer(['flood-raster'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
-        <label class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>3D
-            Flood Depth Prisms</span><input type="checkbox" checked
-            onchange="toggleMapLayer(['flood-cells-3d'], this.checked)" class="accent-[#62B5F5]" /></label>
+        <label class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Flood depth</span><input type="checkbox" checked onchange="toggleMapLayer(['flood-raster'], this.checked)"
+            class="accent-[#338ced]" /></label>
+        <label class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Flood depth in 3D</span><input type="checkbox" checked
+            onchange="toggleMapLayer(['flood-cells-3d'], this.checked)" class="accent-[#338ced]" /></label>
         <label
-          class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Scenario
-            Delta Raster (Alt-Base)</span><input id="chk-delta-layer" type="checkbox"
-            onchange="toggleDeltaRasterMode(this.checked)" class="accent-[#36C2C9]" /></label>
+          class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Difference between scenarios</span><input id="chk-delta-layer" type="checkbox"
+            onchange="toggleDeltaRasterMode(this.checked)" class="accent-[#A3B0BD]" /></label>
         <label
-          class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Exposed
-            Infrastructure Highlight</span><input id="chk-exposure-layer" type="checkbox"
+          class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Buildings and roads in water</span><input id="chk-exposure-layer" type="checkbox"
             onchange="toggleMapLayer(['exposure-buildings-fill','exposure-roads-line'], this.checked)"
-            class="accent-[#F16D75]" /></label>
+            class="accent-[#eb6263]" /></label>
         <label
-          class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Discharge
-            Flow Vectors</span><input type="checkbox" checked onchange="toggleMapLayer(['flow-vectors'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
-        <label class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>3D OSM
-            Buildings (18,198)</span><input type="checkbox" checked
-            onchange="toggleMapLayer(['osm-buildings-3d'], this.checked)" class="accent-[#62B5F5]" /></label>
-        <label class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Roads
-            &amp; Local Streets</span><input type="checkbox" checked
-            onchange="toggleMapLayer(['roads-major','streets-pilot'], this.checked)" class="accent-[#62B5F5]" /></label>
-        <label class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Road
-            Bridges (1,229)</span><input type="checkbox" checked
-            onchange="toggleMapLayer(['osm-bridges'], this.checked)" class="accent-[#62B5F5]" /></label>
+          class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Flow direction</span><input type="checkbox" checked onchange="toggleMapLayer(['flow-vectors'], this.checked)"
+            class="accent-[#338ced]" /></label>
+        <label class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Buildings (18,198)</span><input type="checkbox" checked
+            onchange="toggleMapLayer(['osm-buildings-3d'], this.checked)" class="accent-[#338ced]" /></label>
+        <label class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Roads and streets</span><input type="checkbox" checked
+            onchange="toggleMapLayer(['roads-major','streets-pilot'], this.checked)" class="accent-[#338ced]" /></label>
+        <label class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Bridges (1,229)</span><input type="checkbox" checked
+            onchange="toggleMapLayer(['osm-bridges'], this.checked)" class="accent-[#338ced]" /></label>
         <label
-          class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Waterways
-            &amp; Lakes</span><input type="checkbox" checked
+          class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Waterways and lakes</span><input type="checkbox" checked
             onchange="toggleMapLayer(['waterways','waterbodies','waterbodies-outline'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
-        <label class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Parks
-            &amp; Wetlands</span><input type="checkbox" checked onchange="toggleMapLayer(['osm-parks'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
+            class="accent-[#338ced]" /></label>
+        <label class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Parks and wetlands</span><input type="checkbox" checked onchange="toggleMapLayer(['osm-parks'], this.checked)"
+            class="accent-[#338ced]" /></label>
         <label
-          class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Watersheds
+          class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Watersheds
             (36)</span><input type="checkbox" checked onchange="toggleMapLayer(['watersheds-line'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
-        <label class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>GCC
-            Wards (200)</span><input type="checkbox" onchange="toggleMapLayer(['wards-line'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
+            class="accent-[#338ced]" /></label>
+        <label class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>City wards (200)</span><input type="checkbox" onchange="toggleMapLayer(['wards-line'], this.checked)"
+            class="accent-[#338ced]" /></label>
         <label
-          class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>CFM-DSS
-            Stations (56)</span><input type="checkbox" checked onchange="toggleMapLayer(['stations-pts'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
-        <label class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>WRD
-            Reservoirs (5)</span><input type="checkbox" checked
-            onchange="toggleMapLayer(['reservoir-pts'], this.checked)" class="accent-[#62B5F5]" /></label>
+          class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Monitoring stations (56)</span><input type="checkbox" checked onchange="toggleMapLayer(['stations-pts'], this.checked)"
+            class="accent-[#338ced]" /></label>
+        <label class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Reservoirs (5)</span><input type="checkbox" checked
+            onchange="toggleMapLayer(['reservoir-pts'], this.checked)" class="accent-[#338ced]" /></label>
         <label
-          class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Historical
-            Flood Spots (230)</span><input type="checkbox" onchange="toggleMapLayer(['hist-flood-spots'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
+          class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Recorded flood spots (230)</span><input type="checkbox" onchange="toggleMapLayer(['hist-flood-spots'], this.checked)"
+            class="accent-[#338ced]" /></label>
         <label
-          class="flex items-center justify-between cursor-pointer text-[#A0ADBD] hover:text-[#F4F6F8]"><span>Copernicus
-            Hillshade</span><input type="checkbox" checked onchange="toggleMapLayer(['dem-hillshade'], this.checked)"
-            class="accent-[#62B5F5]" /></label>
-        <div class="pt-1.5 border-t border-[#253140] text-[10px] text-[#738196] leading-snug">
-          Offline Copernicus 3D Terrarium DEM (150 m grid; bilinear visual resampling, 0x/1x/3x exaggeration). Permanent
-          lakes masked separately.
+          class="flex items-center justify-between cursor-pointer text-[#a3b0bd] hover:text-[#e9eef3]"><span>Hillshade</span><input type="checkbox" checked onchange="toggleMapLayer(['dem-hillshade'], this.checked)"
+            class="accent-[#338ced]" /></label>
+        <div class="pt-1.5 border-t border-[#232e3a] text-[10px] text-[#7d8b99] leading-snug">
+          Relief from the Copernicus 150 m elevation grid. Permanent lakes are not counted as flooding.
         </div>
       </div>
 
@@ -563,7 +527,7 @@
             <button type="button" onclick="restartTimeline()" class="ct-btn ct-btn-sm py-1 px-2 text-[11px] shrink-0"
               title="Restart timeline">Restart</button>
             <button id="btn-play-timeline" type="button" onclick="toggleTimelinePlayback()"
-              class="ct-btn ct-btn-sm py-1 px-2.5 text-[11px] text-[#62B5F5] shrink-0">Play</button>
+              class="ct-btn ct-btn-sm py-1 px-2.5 text-[11px] text-[#338ced] shrink-0">Play</button>
             <div class="flex-1 min-w-[70px] flex flex-col gap-0.5">
               <label for="timeline-slider" class="sr-only">Simulation timeline step</label>
               <input id="timeline-slider" type="range" min="0" max="7" value="7"
@@ -573,10 +537,9 @@
 
           <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 mono text-[10.5px] sm:text-[11px] min-w-0">
             <span id="timeline-mode-badge"
-              class="text-[10px] px-1.5 py-0.5 rounded border border-[#253140] bg-[#111821] text-[#62B5F5]">SIMULATED
-              SCENARIO</span>
-            <span id="timeline-label" class="text-[#F4F6F8]">Final Step</span>
-            <span id="timeline-step-stats" class="text-[#A0ADBD]">-- MCM | -- km²</span>
+              class="text-[10px] px-1.5 py-0.5 rounded border border-[#232e3a] bg-[#141b23] text-[#338ced]">Simulated</span>
+            <span id="timeline-label" class="text-[#e9eef3]">Final Step</span>
+            <span id="timeline-step-stats" class="text-[#a3b0bd]"></span>
           </div>
         </div>
 
@@ -584,97 +547,95 @@
         <div
           class="pointer-events-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3 ut-float-panel px-2.5 sm:px-3 py-1.5 text-[10px] sm:text-[10.5px] min-w-0">
           <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <span class="text-[#A0ADBD] font-medium">Modeled Depth (m):</span>
-            <span class="inline-flex items-center gap-1.5 text-[#A0ADBD] mono"><i
-                class="w-2.5 h-2.5 rounded-sm bg-[#4BA3D9] inline-block"></i>0.03–0.15 m</span>
-            <span class="inline-flex items-center gap-1.5 text-[#A0ADBD] mono"><i
-                class="w-2.5 h-2.5 rounded-sm bg-[#36C2C9] inline-block"></i>0.15–0.30 m</span>
-            <span class="inline-flex items-center gap-1.5 text-[#A0ADBD] mono"><i
-                class="w-2.5 h-2.5 rounded-sm bg-[#E9B65C] inline-block"></i>0.30–0.60 m</span>
-            <span class="inline-flex items-center gap-1.5 text-[#A0ADBD] mono"><i
-                class="w-2.5 h-2.5 rounded-sm bg-[#F16D75] inline-block"></i>&gt;0.60 m</span>
+            <span class="text-[#a3b0bd] font-medium">Modelled depth</span>
+            <span class="inline-flex items-center gap-1.5 text-[#a3b0bd] mono"><i
+                class="w-2.5 h-2.5 rounded-sm bg-[#1C5796] inline-block"></i>0.03–0.15 m</span>
+            <span class="inline-flex items-center gap-1.5 text-[#a3b0bd] mono"><i
+                class="w-2.5 h-2.5 rounded-sm bg-[#338CED] inline-block"></i>0.15–0.30 m</span>
+            <span class="inline-flex items-center gap-1.5 text-[#a3b0bd] mono"><i
+                class="w-2.5 h-2.5 rounded-sm bg-[#7EB6F5] inline-block"></i>0.30–0.60 m</span>
+            <span class="inline-flex items-center gap-1.5 text-[#a3b0bd] mono"><i
+                class="w-2.5 h-2.5 rounded-sm bg-[#D6E8FC] inline-block"></i>&gt;0.60 m</span>
           </div>
-          <div id="cursor-coords" class="hidden sm:block mono text-[#738196] truncate">Select terrain cell, building,
-            station, or reservoir to inspect</div>
+          <div id="cursor-coords" class="hidden sm:block mono text-[#7d8b99] truncate">Click the map to inspect a place</div>
         </div>
       </div>
     </main>
 
     <!-- RIGHT CONTEXTUAL ANALYTICS & ASSET INSPECTOR -->
     <aside id="right-drawer" class="ut-drawer w-[320px] border-l flex flex-col overflow-hidden shrink-0">
-      <div class="grid grid-cols-3 border-b border-[#253140] bg-[#080B10] shrink-0 text-[11px] font-medium">
+      <div class="grid grid-cols-3 border-b border-[#232e3a] bg-[#0d1218] shrink-0 text-[11px] font-medium">
         <button type="button" onclick="switchRightPanel('outputs')" id="rtab-btn-outputs"
-          class="py-2 text-[#62B5F5] border-b-2 border-[#62B5F5] transition">Outputs</button>
+          class="py-2 text-[#338ced] border-b-2 border-[#338ced] transition">Outputs</button>
         <button type="button" onclick="switchRightPanel('exposure')" id="rtab-btn-exposure"
-          class="py-2 text-[#A0ADBD] border-b-2 border-transparent hover:text-[#F4F6F8] transition">Exposure</button>
+          class="py-2 text-[#a3b0bd] border-b-2 border-transparent hover:text-[#e9eef3] transition">Exposure</button>
         <button type="button" onclick="switchRightPanel('boundaries')" id="rtab-btn-boundaries"
-          class="py-2 text-[#A0ADBD] border-b-2 border-transparent hover:text-[#F4F6F8] transition">Boundaries</button>
+          class="py-2 text-[#a3b0bd] border-b-2 border-transparent hover:text-[#e9eef3] transition">Boundaries</button>
       </div>
 
       <!-- PANEL 1: OUTPUTS & SPATIAL INSPECTOR -->
       <div id="rtab-outputs" class="flex-1 overflow-y-auto p-3.5 space-y-4">
         <section class="space-y-2">
           <div class="flex items-center justify-between">
-            <h2 class="ct-label">Simulation Outputs</h2>
-            <span id="sim-time-ms" class="mono text-[11px] text-[#738196]">-- ms</span>
+            <h2 class="ct-label">Result</h2>
+            <span id="sim-time-ms" class="mono text-[11px] text-[#7d8b99]">-- ms</span>
           </div>
           <div id="active-scenario-banner"
-            class="text-xs font-medium text-[#F4F6F8] bg-[#111821] border border-[#253140] rounded-md px-2.5 py-1.5">
+            class="text-xs font-medium text-[#e9eef3] bg-[#141b23] border border-[#232e3a] rounded-md px-2.5 py-1.5">
             Loading...
           </div>
 
           <div
-            class="grid grid-cols-2 border border-[#253140] rounded-md bg-[#080B10] divide-x divide-y divide-[#253140] mono">
+            class="grid grid-cols-2 border border-[#232e3a] rounded-md bg-[#0d1218] divide-x divide-y divide-[#232e3a] mono">
             <div class="p-2.5">
-              <div class="text-[10.5px] font-sans text-[#738196]">Stored Volume</div>
-              <div id="kpi-vol" class="text-sm font-semibold text-[#62B5F5] mt-0.5">-- MCM</div>
+              <div class="text-[10.5px] font-sans text-[#7d8b99]">Water on the ground</div>
+              <div id="kpi-vol" class="text-sm font-semibold text-[#e9eef3] mt-0.5"></div>
             </div>
             <div class="p-2.5">
-              <div class="text-[10.5px] font-sans text-[#738196]">Flooded Area</div>
-              <div id="kpi-area" class="text-sm font-semibold text-[#36C2C9] mt-0.5">-- km²</div>
+              <div class="text-[10.5px] font-sans text-[#7d8b99]">Flooded Area</div>
+              <div id="kpi-area" class="text-sm font-semibold text-[#e9eef3] mt-0.5">-- km²</div>
             </div>
             <div class="p-2.5">
-              <div class="text-[10.5px] font-sans text-[#738196]">Max Urban Depth</div>
-              <div id="kpi-maxd" class="text-sm font-semibold text-[#E9B65C] mt-0.5">-- m</div>
+              <div class="text-[10.5px] font-sans text-[#7d8b99]">Deepest</div>
+              <div id="kpi-maxd" class="text-sm font-semibold text-[#e9eef3] mt-0.5">-- m</div>
             </div>
             <div class="p-2.5">
-              <div class="text-[10.5px] font-sans text-[#738196]">Mass Balance Err</div>
-              <div id="kpi-mberr" class="text-sm font-semibold text-[#43C59E] mt-0.5">-- %</div>
+              <div class="text-[10.5px] font-sans text-[#7d8b99]">Balance error</div>
+              <div id="kpi-mberr" class="text-sm font-semibold text-[#e9eef3] mt-0.5">-- %</div>
             </div>
           </div>
         </section>
 
         <!-- CONTEXTUAL ASSET & POINT INSPECTOR -->
-        <section class="border-t border-[#253140] pt-3 space-y-2">
+        <section class="border-t border-[#232e3a] pt-3 space-y-2">
           <div class="flex items-center justify-between">
-            <h2 class="ct-label">Spatial Asset Inspector</h2>
-            <span id="inspector-kind-tag" class="mono text-[10px] text-[#738196]">Ready</span>
+            <h2 class="ct-label">Selected place</h2>
+            <span id="inspector-kind-tag" class="mono text-[10px] text-[#7d8b99]">Ready</span>
           </div>
-          <div id="inspector-body" class="text-xs text-[#A0ADBD] space-y-1.5">
-            Click any terrain cell, OSM building, road, waterway, bridge, CFM-DSS station, or WRD reservoir on the map.
+          <div id="inspector-body" class="text-xs text-[#a3b0bd] space-y-1.5">
+            Click the ground, a building, road, bridge, station or reservoir.
           </div>
         </section>
 
         <!-- CONSERVATION WATER BALANCE -->
-        <section class="border-t border-[#253140] pt-3 space-y-1.5">
-          <h2 class="ct-label">Water-Balance Budget</h2>
-          <div id="mass-balance-box" class="mono text-[11px] text-[#A0ADBD] space-y-1">Loading...</div>
+        <section class="border-t border-[#232e3a] pt-3 space-y-1.5">
+          <h2 class="ct-label">Water balance</h2>
+          <div id="mass-balance-box" class="mono text-[11px] text-[#a3b0bd] space-y-1">Loading...</div>
         </section>
 
         <!-- FOCUS LOCALITIES -->
-        <section class="border-t border-[#253140] pt-3 space-y-2">
+        <section class="border-t border-[#232e3a] pt-3 space-y-2">
           <div class="flex items-center justify-between">
-            <h2 class="ct-label">Focus Basins (1.2 km)</h2>
-            <span class="text-[10px] mono text-[#738196]">Peak modeled</span>
+            <h2 class="ct-label">Known flooding spots</h2>
+            <span class="text-[10px] mono text-[#7d8b99]">Deepest modelled</span>
           </div>
-          <div id="locations-list" class="border border-[#253140] rounded-md divide-y divide-[#253140] bg-[#080B10]">
+          <div id="locations-list" class="border border-[#232e3a] rounded-md divide-y divide-[#232e3a] bg-[#0d1218]">
           </div>
         </section>
 
         <!-- SCIENTIFIC SCOPE & UNCERTAINTY DISCLOSURE -->
-        <details class="border-t border-[#253140] pt-3 text-[11px] text-[#738196]">
-          <summary class="cursor-pointer font-medium text-[#A0ADBD] hover:text-[#F4F6F8] transition">Scientific Scope
-            &amp; Uncertainty</summary>
+        <details class="border-t border-[#232e3a] pt-3 text-[11px] text-[#7d8b99]">
+          <summary class="cursor-pointer font-medium text-[#a3b0bd] hover:text-[#e9eef3] transition">What the model leaves out</summary>
           <p class="mt-2 leading-relaxed">
             Hydrological routing runs Landlab OverlandFlow over Copernicus GLO-30 DSM (150 m UTM44N, EGM2008). Depths
             reflect scenario screening estimates (+/- 0.3–1.2 m DSM rooftop/canopy uncertainty) without physical SWMM
@@ -686,9 +647,9 @@
       <!-- PANEL 2: INFRASTRUCTURE EXPOSURE ENGINE (EPSG:32644) -->
       <div id="rtab-exposure" class="hidden flex-1 overflow-y-auto p-3.5 space-y-3.5">
         <div class="flex items-center justify-between">
-          <span class="ct-label text-[#F16D75]">Potential Exposure (UTM44N)</span>
+          <span class="ct-label text-[#eb6263]">In water deeper than</span>
           <select id="ut-exp-thresh" onchange="refreshActiveExposure()" aria-label="Exposure depth threshold"
-            class="bg-[#080B10] border border-[#253140] rounded px-1.5 py-0.5 text-[11px] mono text-[#62B5F5]">
+            class="bg-[#0d1218] border border-[#232e3a] rounded px-1.5 py-0.5 text-[11px] mono text-[#338ced]">
             <option value="0.05">&ge; 0.05m</option>
             <option value="0.15" selected>&ge; 0.15m</option>
             <option value="0.30">&ge; 0.30m</option>
@@ -696,39 +657,39 @@
           </select>
         </div>
         <div
-          class="grid grid-cols-2 border border-[#253140] rounded-md bg-[#080B10] divide-x divide-y divide-[#253140] mono text-xs">
+          class="grid grid-cols-2 border border-[#232e3a] rounded-md bg-[#0d1218] divide-x divide-y divide-[#232e3a] mono text-xs">
           <div class="p-2.5">
-            <div class="text-[10px] font-sans text-[#738196]">Exposed Buildings</div>
-            <div id="ut-exp-bld" class="text-sm font-semibold text-[#F16D75] mt-0.5">--</div>
+            <div class="text-[10px] font-sans text-[#7d8b99]">Buildings</div>
+            <div id="ut-exp-bld" class="text-sm font-semibold text-[#eb6263] mt-0.5">--</div>
           </div>
           <div class="p-2.5">
-            <div class="text-[10px] font-sans text-[#738196]">Footprint Area</div>
-            <div id="ut-exp-area" class="text-sm font-semibold text-[#E9B65C] mt-0.5">-- ha</div>
+            <div class="text-[10px] font-sans text-[#7d8b99]">Building area</div>
+            <div id="ut-exp-area" class="text-sm font-semibold text-[#dfa338] mt-0.5">-- ha</div>
           </div>
           <div class="p-2.5">
-            <div class="text-[10px] font-sans text-[#738196]">Exposed Roads</div>
-            <div id="ut-exp-road" class="text-sm font-semibold text-[#62B5F5] mt-0.5">-- km</div>
+            <div class="text-[10px] font-sans text-[#7d8b99]">Roads</div>
+            <div id="ut-exp-road" class="text-sm font-semibold text-[#338ced] mt-0.5">-- km</div>
           </div>
           <div class="p-2.5">
-            <div class="text-[10px] font-sans text-[#738196]">OSM Civic Tags</div>
-            <div id="ut-exp-civic" class="text-sm font-semibold text-[#36C2C9] mt-0.5">--</div>
+            <div class="text-[10px] font-sans text-[#7d8b99]">Public buildings</div>
+            <div id="ut-exp-civic" class="text-sm font-semibold text-[#A3B0BD] mt-0.5">--</div>
           </div>
         </div>
         <div class="space-y-1.5">
-          <div class="ct-label">Highlight on 3D Map</div>
+          <div class="ct-label">Highlight on the map</div>
           <div class="grid grid-cols-2 gap-1.5 text-[11px]">
             <button type="button" onclick="applyExposureHighlight('all')"
-              class="ct-btn ct-btn-sm py-1 text-[#F16D75]">All Exposed</button>
+              class="ct-btn ct-btn-sm py-1 text-[#eb6263]">All Exposed</button>
             <button type="button" onclick="applyExposureHighlight('building')" class="ct-btn ct-btn-sm py-1">Buildings
               Only</button>
             <button type="button" onclick="applyExposureHighlight('road')"
-              class="ct-btn ct-btn-sm py-1 text-[#62B5F5]">Roads Only</button>
+              class="ct-btn ct-btn-sm py-1 text-[#338ced]">Roads Only</button>
             <button type="button" onclick="applyExposureHighlight('clear')"
-              class="ct-btn ct-btn-sm py-1 text-[#738196]">Clear Highlight</button>
+              class="ct-btn ct-btn-sm py-1 text-[#7d8b99]">Clear</button>
           </div>
         </div>
-        <div id="ut-exp-breakdown" class="space-y-2 text-[11px] mono text-[#A0ADBD]">Loading exposure breakdown...</div>
-        <p class="text-[10px] text-[#738196] leading-relaxed border-t border-[#253140] pt-2">
+        <div id="ut-exp-breakdown" class="space-y-2 text-[11px] mono text-[#a3b0bd]">Loading exposure breakdown...</div>
+        <p class="text-[10px] text-[#7d8b99] leading-relaxed border-t border-[#232e3a] pt-2">
           Modelled potential exposure on a 150 m grid; does not indicate structural damage, road closure, or monetary
           loss.
         </p>
@@ -740,7 +701,7 @@
           <select id="ut-nb-type" onchange="refreshActiveNeighbourhoods()" aria-label="Boundary layer type"
             class="ct-select text-[11px] py-1 flex-1">
             <option value="watersheds" selected>Watersheds (36)</option>
-            <option value="wards">GCC Wards (200)</option>
+            <option value="wards">City wards (200)</option>
           </select>
           <select id="ut-nb-sort" onchange="renderActiveNeighbourhoodRows()" aria-label="Sort neighbourhoods"
             class="ct-select text-[11px] py-1 flex-1">
@@ -750,19 +711,18 @@
             <option value="roads">Sort: Roads km</option>
           </select>
         </div>
-        <div id="ut-nb-summary" class="text-[11px] text-[#738196]">Loading official boundary summaries...</div>
-        <div id="ut-nb-list" class="border border-[#253140] rounded-md divide-y divide-[#253140] bg-[#080B10] text-xs">
+        <div id="ut-nb-summary" class="text-[11px] text-[#7d8b99]">Loading official boundary summaries...</div>
+        <div id="ut-nb-list" class="border border-[#232e3a] rounded-md divide-y divide-[#232e3a] bg-[#0d1218] text-xs">
         </div>
       </div>
     </aside>
   </div>
 
   <script>
-    if (window.self !== window.top) {
-      document.body.classList.add('is-embedded');
-    }
+    document.querySelector('#ut-header nav [aria-current]').scrollIntoView({ block: 'nearest', inline: 'center' });
 
-    const esc = (v) => window.CivicTwinUI ? window.CivicTwinUI.escapeHtml(v) : String(v ?? '');
+    const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ENTITIES[c]);
 
     let map = null;
     let activeScenarioData = null;
@@ -795,7 +755,7 @@
       name: 'CivicTwin-R Obsidian Ocean',
       sources: {},
       layers: [
-        { id: 'bg-ocean', type: 'background', paint: { 'background-color': '#080B10' } }
+        { id: 'bg-ocean', type: 'background', paint: { 'background-color': '#0d1218' } }
       ]
     };
 
@@ -822,7 +782,7 @@
         } catch (_) {
           terrainExaggeration = 0.0;
           const tBtn = document.getElementById('btn-terrain');
-          if (tBtn) tBtn.innerText = '2D DEM 0x';
+          if (tBtn) tBtn.innerText = 'Relief off';
         }
         renderViewpointsDropdown();
         const qs = new URLSearchParams(window.location.search);
@@ -874,16 +834,16 @@
               const dsmVal = p.copernicus_dsm_elevation_m !== null && p.copernicus_dsm_elevation_m !== undefined ? `${p.copernicus_dsm_elevation_m} m` : 'Unavailable';
               terrainHtml = `
                 <div class="grid grid-cols-2 gap-1.5 mono">
-                  <div class="p-2 rounded bg-[#080B10] border border-[#253140]">
-                    <div class="text-[10px] font-sans text-[#738196] flex justify-between items-center gap-1.5 mb-0.5"><span>Copernicus DSM</span><span class="px-1 py-0.5 rounded bg-[#17212D] text-[9px] mono text-[#62B5F5]">DERIVED</span></div>
-                    <div class="text-sm font-semibold text-[#62B5F5]">${dsmVal}</div>
+                  <div class="p-2 rounded bg-[#0d1218] border border-[#232e3a]">
+                    <div class="text-[10px] font-sans text-[#7d8b99] flex justify-between items-center gap-1.5 mb-0.5"><span>Copernicus DSM</span><span class="px-1 py-0.5 rounded bg-[#1a232d] text-[9px] mono text-[#338ced]">DERIVED</span></div>
+                    <div class="text-sm font-semibold text-[#338ced]">${dsmVal}</div>
                   </div>
-                  <div class="p-2 rounded bg-[#080B10] border border-[#253140]">
-                    <div class="text-[10px] font-sans text-[#738196] flex justify-between items-center gap-1.5 mb-0.5"><span>Modeled Depth</span><span class="px-1 py-0.5 rounded bg-[#17212D] text-[9px] mono text-[#E9B65C]">MODELED</span></div>
-                    <div class="text-sm font-semibold text-[#E9B65C]">${p.modeled_depth_m} m</div>
+                  <div class="p-2 rounded bg-[#0d1218] border border-[#232e3a]">
+                    <div class="text-[10px] font-sans text-[#7d8b99] flex justify-between items-center gap-1.5 mb-0.5"><span>Modeled Depth</span><span class="px-1 py-0.5 rounded bg-[#1a232d] text-[9px] mono text-[#dfa338]">MODELED</span></div>
+                    <div class="text-sm font-semibold text-[#dfa338]">${p.modeled_depth_m} m</div>
                   </div>
                 </div>
-                <div class="mono text-[10.5px] text-[#A0ADBD] pt-1">Coords: ${p.lat}°N, ${p.lon}°E · Peak Modeled: ${p.modeled_max_depth_m} m</div>
+                <div class="mono text-[10.5px] text-[#a3b0bd] pt-1">Coords: ${p.lat}°N, ${p.lon}°E · Peak Modeled: ${p.modeled_max_depth_m} m</div>
               `;
               metaHtml = `
                 <div>Domain: Inside 150 m pilot grid (cell [${esc(p.grid_cell.join(', '))}])</div>
@@ -892,7 +852,7 @@
               `;
             } else {
               terrainHtml = `
-                <div class="p-2 rounded bg-[#1A0D10]/70 border border-[#E9B65C]/40 text-[#E9B65C] text-[11px]">
+                <div class="p-2 rounded bg-[#1A0D10]/70 border border-[#dfa338]/40 text-[#dfa338] text-[11px]">
                   <strong>Outside Computational Grid (UNAVAILABLE):</strong> ${esc(p.message)}
                 </div>
               `;
@@ -908,37 +868,37 @@
           if (f.layer.id === 'osm-buildings-3d') {
             featLabel = 'OSM Building';
             const hProv = String(props.height_source || 'estimated').includes('tag') ? 'OBSERVED' : 'ESTIMATED';
-            featHtml = `<div class="p-2 rounded bg-[#111821] border border-[#253140] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#F4F6F8] font-medium">${esc(props.name || 'Unnamed Footprint')}</span><span class="mono text-[9.5px] px-1 rounded bg-[#17212D] text-[#36C2C9]">${hProv}</span></div><div class="mono text-[10.5px] text-[#A0ADBD]">ID: OSM #${esc(props.osm_id || 'N/A')} · Type: ${esc(props.building_type)} · H: ${esc(props.height_m)} m</div></div>`;
+            featHtml = `<div class="p-2 rounded bg-[#141b23] border border-[#232e3a] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#e9eef3] font-medium">${esc(props.name || 'Unnamed Footprint')}</span><span class="mono text-[9.5px] px-1 rounded bg-[#1a232d] text-[#A3B0BD]">${hProv}</span></div><div class="mono text-[10.5px] text-[#a3b0bd]">ID: OSM #${esc(props.osm_id || 'N/A')} · Type: ${esc(props.building_type)} · H: ${esc(props.height_m)} m</div></div>`;
             metaHtml += `<div>Height Derivation: ${esc(props.height_source)} · Source: OSM PBF</div>`;
           } else if (f.layer.id === 'roads-major' || f.layer.id === 'streets-pilot') {
             featLabel = 'OSM Roadway';
-            featHtml = `<div class="p-2 rounded bg-[#111821] border border-[#253140] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#F4F6F8] font-medium">${esc(props.name || 'Unnamed Road Segment')}</span><span class="mono text-[9.5px] px-1 rounded bg-[#17212D] text-[#62B5F5]">DERIVED</span></div><div class="mono text-[10.5px] text-[#A0ADBD]">ID: OSM #${esc(props.osm_id || 'N/A')} · Class: ${esc(props.highway)} · Lanes: ${esc(props.lanes || 'Unavailable')}</div></div>`;
+            featHtml = `<div class="p-2 rounded bg-[#141b23] border border-[#232e3a] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#e9eef3] font-medium">${esc(props.name || 'Unnamed Road Segment')}</span><span class="mono text-[9.5px] px-1 rounded bg-[#1a232d] text-[#338ced]">DERIVED</span></div><div class="mono text-[10.5px] text-[#a3b0bd]">ID: OSM #${esc(props.osm_id || 'N/A')} · Class: ${esc(props.highway)} · Lanes: ${esc(props.lanes || 'Unavailable')}</div></div>`;
           } else if (f.layer.id === 'waterways' || f.layer.id === 'waterbodies') {
             featLabel = f.layer.id === 'waterways' ? 'CFM-DSS Waterway' : 'Official Waterbody';
-            featHtml = `<div class="p-2 rounded bg-[#111821] border border-[#253140] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#36C2C9] font-medium">${esc(props.name || props.waterbody || 'Hydrologic Feature')}</span><span class="mono text-[9.5px] px-1 rounded bg-[#17212D] text-[#43C59E]">OBSERVED GIS</span></div><div class="mono text-[10.5px] text-[#A0ADBD]">ID: ${esc(props.id || props.osm_id || 'WFS')} · Dataset: TN CFM-DSS WFS</div></div>`;
+            featHtml = `<div class="p-2 rounded bg-[#141b23] border border-[#232e3a] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#A3B0BD] font-medium">${esc(props.name || props.waterbody || 'Hydrologic Feature')}</span><span class="mono text-[9.5px] px-1 rounded bg-[#1a232d] text-[#43b98c]">OBSERVED GIS</span></div><div class="mono text-[10.5px] text-[#a3b0bd]">ID: ${esc(props.id || props.osm_id || 'WFS')} · Dataset: TN CFM-DSS WFS</div></div>`;
           } else if (f.layer.id === 'stations-pts') {
             featLabel = 'CFM-DSS Station';
-            featHtml = `<div class="p-2 rounded bg-[#111821] border border-[#253140] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#43C59E] font-medium">${esc(props.station_name)}</span><span class="mono text-[9.5px] px-1 rounded bg-[#17212D] text-[#43C59E]">OBSERVED</span></div><div class="mono text-[10.5px] text-[#A0ADBD]">${esc(props.station_kind)} · ${esc(props.subbasin)} · ${inDomain ? 'Inside 150m grid' : 'Outside pilot grid'}</div></div>`;
+            featHtml = `<div class="p-2 rounded bg-[#141b23] border border-[#232e3a] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#43b98c] font-medium">${esc(props.station_name)}</span><span class="mono text-[9.5px] px-1 rounded bg-[#1a232d] text-[#43b98c]">OBSERVED</span></div><div class="mono text-[10.5px] text-[#a3b0bd]">${esc(props.station_kind)} · ${esc(props.subbasin)} · ${inDomain ? 'Inside 150m grid' : 'Outside pilot grid'}</div></div>`;
             metaHtml += `<div>Coordinate Mode: ${esc(props.observation_mode)} · Source: TN CFM-DSS</div>`;
           } else if (f.layer.id === 'reservoir-pts') {
             featLabel = 'WRD Reservoir';
-            featHtml = `<div class="p-2 rounded bg-[#111821] border border-[#253140] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#62B5F5] font-medium">${esc(props.reservoir_name)}</span><span class="mono text-[9.5px] px-1 rounded bg-[#17212D] text-[#62B5F5]">OBSERVED</span></div><div class="mono text-[10.5px] text-[#A0ADBD]">Live Storage: ${esc(props.storage_capacity_live_mcm)} / ${esc(props.storage_capacity_gross_mcm)} MCM (${esc(props.storage_fill_pct)}%)</div></div>`;
+            featHtml = `<div class="p-2 rounded bg-[#141b23] border border-[#232e3a] space-y-1"><div class="flex justify-between items-center gap-2"><span class="text-[#338ced] font-medium">${esc(props.reservoir_name)}</span><span class="mono text-[9.5px] px-1 rounded bg-[#1a232d] text-[#338ced]">OBSERVED</span></div><div class="mono text-[10.5px] text-[#a3b0bd]">Live Storage: ${esc(props.storage_capacity_live_mcm)} / ${esc(props.storage_capacity_gross_mcm)} MCM (${esc(props.storage_fill_pct)}%)</div></div>`;
             metaHtml += `<div>Provenance: ${esc(props.provenance)} · Dead Storage: ${esc(props.storage_capacity_dead_mcm)} MCM</div>`;
           } else if (f.layer.id === 'osm-bridges') {
             featLabel = 'OSM Bridge';
-            featHtml = `<div class="p-2 rounded bg-[#111821] border border-[#253140]"><div class="text-[#E9B65C] font-medium">${esc(props.name || 'Road Bridge')}</div><div class="mono text-[10.5px] text-[#A0ADBD]">ID: OSM #${esc(props.osm_id || 'N/A')} · Class: ${esc(props.highway)}</div></div>`;
+            featHtml = `<div class="p-2 rounded bg-[#141b23] border border-[#232e3a]"><div class="text-[#dfa338] font-medium">${esc(props.name || 'Road Bridge')}</div><div class="mono text-[10.5px] text-[#a3b0bd]">ID: OSM #${esc(props.osm_id || 'N/A')} · Class: ${esc(props.highway)}</div></div>`;
           } else if (f.layer.id === 'hist-flood-spots') {
             featLabel = 'Historical Flood Spot';
             const depthFt = props.inundation_height_ft ? `${esc(props.inundation_height_ft)} ft (OBSERVED)` : 'Unavailable';
-            featHtml = `<div class="p-2 rounded bg-[#111821] border border-[#253140]"><div class="text-[#F4F6F8] font-medium">${esc(props.area_details || props.tehsil)}</div><div class="mono text-[10.5px] text-[#A0ADBD]">Historical reported depth: ${depthFt}</div></div>`;
+            featHtml = `<div class="p-2 rounded bg-[#141b23] border border-[#232e3a]"><div class="text-[#e9eef3] font-medium">${esc(props.area_details || props.tehsil)}</div><div class="mono text-[10.5px] text-[#a3b0bd]">Historical reported depth: ${depthFt}</div></div>`;
           } else if (f.layer.id === 'flood-cells-3d') {
             featLabel = 'Hydro Cell';
-            featHtml = `<div class="mono text-[11px] text-[#36C2C9]">Unit discharge q = ${esc(props.unit_discharge_m2_s)} m²/s (MODELED)</div>`;
+            featHtml = `<div class="mono text-[11px] text-[#A3B0BD]">Unit discharge q = ${esc(props.unit_discharge_m2_s)} m²/s (MODELED)</div>`;
           }
         }
 
         document.getElementById('inspector-kind-tag').innerText = featLabel;
-        const provenanceDetails = metaHtml ? `<details class="pt-1 border-t border-[#253140]"><summary class="cursor-pointer text-[#738196] hover:text-[#F4F6F8] text-[11px]">Technical Provenance</summary><div class="mt-1 mono text-[10.5px] text-[#738196] space-y-0.5">${metaHtml}</div></details>` : '';
+        const provenanceDetails = metaHtml ? `<details class="pt-1 border-t border-[#232e3a]"><summary class="cursor-pointer text-[#7d8b99] hover:text-[#e9eef3] text-[11px]">Technical Provenance</summary><div class="mt-1 mono text-[10.5px] text-[#7d8b99] space-y-0.5">${metaHtml}</div></details>` : '';
         document.getElementById('inspector-body').innerHTML = terrainHtml + featHtml + provenanceDetails;
 
         if (feats.length > 0 || terrainHtml) {
@@ -969,8 +929,8 @@
       });
 
       targetMap.addSource('gcc-boundary', { type: 'geojson', data: '/api/urban/geo/gcc_boundary' });
-      targetMap.addLayer({ id: 'gcc-land', type: 'fill', source: 'gcc-boundary', paint: { 'fill-color': '#0C121B', 'fill-opacity': 0.96 } });
-      targetMap.addLayer({ id: 'gcc-outline', type: 'line', source: 'gcc-boundary', paint: { 'line-color': '#253140', 'line-width': 1.25 } });
+      targetMap.addLayer({ id: 'gcc-land', type: 'fill', source: 'gcc-boundary', paint: { 'fill-color': '#131b24', 'fill-opacity': 0.96 } });
+      targetMap.addLayer({ id: 'gcc-outline', type: 'line', source: 'gcc-boundary', paint: { 'line-color': '#232e3a', 'line-width': 1.25 } });
 
       targetMap.addSource('dem-hillshade-src', {
         type: 'image',
@@ -988,24 +948,24 @@
         id: 'pilot-domain-outline',
         type: 'line',
         source: 'pilot-domain-box',
-        paint: { 'line-color': '#344050', 'line-width': 1.2, 'line-dasharray': [4, 3] }
+        paint: { 'line-color': '#374556', 'line-width': 1.2, 'line-dasharray': [4, 3] }
       });
 
       targetMap.addSource('watersheds', { type: 'geojson', data: '/api/urban/geo/watersheds' });
       targetMap.addLayer({ id: 'watersheds-line', type: 'line', source: 'watersheds', paint: { 'line-color': '#2B4058', 'line-width': 0.9, 'line-opacity': 0.55, 'line-dasharray': [3, 2] } });
 
       targetMap.addSource('wards', { type: 'geojson', data: '/api/urban/geo/wards' });
-      targetMap.addLayer({ id: 'wards-line', type: 'line', source: 'wards', layout: { visibility: 'none' }, paint: { 'line-color': '#738196', 'line-width': 0.6, 'line-opacity': 0.35 } });
+      targetMap.addLayer({ id: 'wards-line', type: 'line', source: 'wards', layout: { visibility: 'none' }, paint: { 'line-color': '#7d8b99', 'line-width': 0.6, 'line-opacity': 0.35 } });
 
       targetMap.addSource('osm-parks', { type: 'geojson', data: '/api/urban/geo/parks' });
       targetMap.addLayer({ id: 'osm-parks', type: 'fill', source: 'osm-parks', paint: { 'fill-color': '#183D37', 'fill-opacity': 0.45 } });
 
       targetMap.addSource('waterbodies', { type: 'geojson', data: '/api/urban/geo/waterbodies' });
       targetMap.addLayer({ id: 'waterbodies', type: 'fill', source: 'waterbodies', paint: { 'fill-color': '#133750', 'fill-opacity': 0.65 } });
-      targetMap.addLayer({ id: 'waterbodies-outline', type: 'line', source: 'waterbodies', paint: { 'line-color': '#36C2C9', 'line-width': 0.8, 'line-opacity': 0.45 } });
+      targetMap.addLayer({ id: 'waterbodies-outline', type: 'line', source: 'waterbodies', paint: { 'line-color': '#00A888', 'line-width': 0.8, 'line-opacity': 0.45 } });
 
       targetMap.addSource('waterways', { type: 'geojson', data: '/api/urban/geo/waterways' });
-      targetMap.addLayer({ id: 'waterways', type: 'line', source: 'waterways', paint: { 'line-color': '#36C2C9', 'line-width': 1.6, 'line-opacity': 0.72 } });
+      targetMap.addLayer({ id: 'waterways', type: 'line', source: 'waterways', paint: { 'line-color': '#00A888', 'line-width': 1.6, 'line-opacity': 0.72 } });
 
       targetMap.addSource('streets-pilot', { type: 'geojson', data: '/api/urban/geo/streets_pilot' });
       targetMap.addLayer({ id: 'streets-pilot', type: 'line', source: 'streets-pilot', minzoom: 12.2, paint: { 'line-color': '#243040', 'line-width': 0.85, 'line-opacity': 0.7 } });
@@ -1031,7 +991,7 @@
         type: 'fill-extrusion',
         source: 'flood-cells-src',
         paint: {
-          'fill-extrusion-color': ['step', ['get', 'depth_m'], '#4BA3D9', 0.15, '#36C2C9', 0.30, '#E9B65C', 0.60, '#F16D75'],
+          'fill-extrusion-color': ['step', ['get', 'depth_m'], '#1C5796', 0.15, '#338CED', 0.30, '#7EB6F5', 0.60, '#D6E8FC'],
           'fill-extrusion-height': ['get', 'extrude_height_m'],
           'fill-extrusion-opacity': 0.68
         }
@@ -1071,7 +1031,7 @@
         source: 'exposure-highlight-src',
         filter: ['==', ['get', 'asset_kind'], 'building'],
         layout: { visibility: 'none' },
-        paint: { 'fill-color': '#F16D75', 'fill-opacity': 0.68, 'fill-outline-color': '#F4F6F8' }
+        paint: { 'fill-color': '#eb6263', 'fill-opacity': 0.68, 'fill-outline-color': '#e9eef3' }
       });
       targetMap.addLayer({
         id: 'exposure-roads-line',
@@ -1079,7 +1039,7 @@
         source: 'exposure-highlight-src',
         filter: ['==', ['get', 'asset_kind'], 'road'],
         layout: { visibility: 'none' },
-        paint: { 'line-color': '#62B5F5', 'line-width': 2.6, 'line-opacity': 0.9 }
+        paint: { 'line-color': '#338ced', 'line-width': 2.6, 'line-opacity': 0.9 }
       });
 
       targetMap.addSource('hist-flood-src', { type: 'geojson', data: '/api/urban/geo/flood_spots' });
@@ -1088,7 +1048,7 @@
         type: 'circle',
         source: 'hist-flood-src',
         layout: { visibility: 'none' },
-        paint: { 'circle-radius': 4.5, 'circle-color': '#E9B65C', 'circle-stroke-width': 1, 'circle-stroke-color': '#080B10' }
+        paint: { 'circle-radius': 4.5, 'circle-color': '#dfa338', 'circle-stroke-width': 1, 'circle-stroke-color': '#0d1218' }
       });
 
       targetMap.addSource('stations-src', {
@@ -1102,7 +1062,7 @@
         id: 'stations-pts',
         type: 'circle',
         source: 'stations-src',
-        paint: { 'circle-radius': 4.2, 'circle-color': '#43C59E', 'circle-stroke-width': 1.2, 'circle-stroke-color': '#080B10' }
+        paint: { 'circle-radius': 4.2, 'circle-color': '#43b98c', 'circle-stroke-width': 1.2, 'circle-stroke-color': '#0d1218' }
       });
 
       targetMap.addSource('reservoirs-src', {
@@ -1116,7 +1076,7 @@
         id: 'reservoir-pts',
         type: 'circle',
         source: 'reservoirs-src',
-        paint: { 'circle-radius': 6.5, 'circle-color': '#62B5F5', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#080B10' }
+        paint: { 'circle-radius': 6.5, 'circle-color': '#338ced', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#0d1218' }
       });
 
       targetMap.addSource('focus-src', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
@@ -1124,7 +1084,7 @@
         id: 'focus-pts',
         type: 'circle',
         source: 'focus-src',
-        paint: { 'circle-radius': 4.5, 'circle-color': '#F4F6F8', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#080B10' }
+        paint: { 'circle-radius': 4.5, 'circle-color': '#e9eef3', 'circle-stroke-width': 1.5, 'circle-stroke-color': '#0d1218' }
       });
     }
 
@@ -1181,7 +1141,7 @@
       } catch (_) {
         showSimError('Backend unavailable while executing scenario.');
       } finally {
-        document.getElementById('btn-run-sim').innerText = 'Run 2D OverlandFlow Model';
+        document.getElementById('btn-run-sim').innerText = 'Run model';
       }
     }
 
@@ -1233,7 +1193,7 @@
       } catch (_) {
         showSimError('Backend unavailable while running custom scenario.');
       } finally {
-        document.getElementById('btn-run-sim').innerText = 'Run 2D OverlandFlow Model';
+        document.getElementById('btn-run-sim').innerText = 'Run model';
       }
     }
 
@@ -1250,11 +1210,11 @@
     }
 
     function semanticRiskColor(risk) {
-      if (risk === 'Critical') return '#F16D75';
-      if (risk === 'High') return '#E9B65C';
-      if (risk === 'Moderate') return '#36C2C9';
-      if (risk === 'Regulator') return '#62B5F5';
-      return '#43C59E';
+      if (risk === 'Critical') return '#eb6263';
+      if (risk === 'High') return '#dfa338';
+      if (risk === 'Moderate') return '#338CED';
+      if (risk === 'Regulator') return '#A3B0BD';
+      return '#43b98c';
     }
 
     function renderScenarioResult(data) {
@@ -1263,31 +1223,31 @@
       const sc = data.scenario || {};
       document.getElementById('active-scenario-banner').innerText = sc.name || sc.id;
       document.getElementById('sim-time-ms').innerText = `${sum.computation_time_ms || 0} ms`;
-      document.getElementById('kpi-vol').innerText = `${sum.stored_water_volume_mcm ?? 0} MCM`;
-      document.getElementById('kpi-area').innerText = `${sum.urban_inundated_area_km2 ?? 0} km²`;
-      document.getElementById('kpi-maxd').innerText = `${sum.max_urban_depth_m ?? 0} m`;
+      document.getElementById('kpi-vol').innerText = `${(sum.stored_water_volume_mcm ?? 0).toFixed(1)} million m³`;
+      document.getElementById('kpi-area').innerText = `${(sum.urban_inundated_area_km2 ?? 0).toFixed(1)} km²`;
+      document.getElementById('kpi-maxd').innerText = `${(sum.max_urban_depth_m ?? 0).toFixed(2)} m`;
       const mb = sum.mass_balance || {};
       document.getElementById('kpi-mberr').innerText = `${((mb.relative_error || 0) * 100).toFixed(3)} %`;
 
       const modeBadge = document.getElementById('timeline-mode-badge');
       if (sc.mode === 'historical_replay') {
-        modeBadge.innerText = 'HISTORICAL REPLAY · OBSERVED RAIN';
-        modeBadge.style.color = '#36C2C9';
+        modeBadge.innerText = 'Historical rain, ERA5';
+        modeBadge.style.color = '#A3B0BD';
       } else if (sc.mode === 'monitoring_uncertainty') {
         modeBadge.innerText = 'UNCERTAINTY STRESS';
-        modeBadge.style.color = '#E9B65C';
+        modeBadge.style.color = '#dfa338';
       } else {
-        modeBadge.innerText = 'SIMULATED SCENARIO';
-        modeBadge.style.color = '#62B5F5';
+        modeBadge.innerText = 'Simulated';
+        modeBadge.style.color = '#338ced';
       }
 
       document.getElementById('mass-balance-box').innerHTML = `
-        <div class="flex justify-between"><span>Rain Inflow</span><span class="text-[#62B5F5]">${((mb.v_rain_m3 || 0) / 1e6).toFixed(3)} MCM</span></div>
-        <div class="flex justify-between"><span>Spillway Inflow</span><span class="text-[#E9B65C]">${((mb.v_upstream_m3 || 0) / 1e6).toFixed(3)} MCM</span></div>
-        <div class="flex justify-between"><span>Infiltration</span><span>${((mb.v_infil_m3 || 0) / 1e6).toFixed(3)} MCM</span></div>
-        <div class="flex justify-between"><span>Storm Drainage</span><span>${((mb.v_drain_m3 || 0) / 1e6).toFixed(3)} MCM</span></div>
-        <div class="flex justify-between"><span>Coastal Outflow</span><span>${((mb.v_outflow_m3 || 0) / 1e6).toFixed(3)} MCM</span></div>
-        <div class="flex justify-between pt-1 border-t border-[#253140]"><span>Residual</span><span class="text-[#43C59E]">${mb.residual_m3 || 0} m³</span></div>
+        <div class="flex justify-between"><span>Rain</span><span>${((mb.v_rain_m3 || 0) / 1e6).toFixed(3)} million m³</span></div>
+        <div class="flex justify-between"><span>Released upstream</span><span>${((mb.v_upstream_m3 || 0) / 1e6).toFixed(3)} million m³</span></div>
+        <div class="flex justify-between"><span>Soaked in</span><span>${((mb.v_infil_m3 || 0) / 1e6).toFixed(3)} million m³</span></div>
+        <div class="flex justify-between"><span>Drained</span><span>${((mb.v_drain_m3 || 0) / 1e6).toFixed(3)} million m³</span></div>
+        <div class="flex justify-between"><span>Flowed out</span><span>${((mb.v_outflow_m3 || 0) / 1e6).toFixed(3)} million m³</span></div>
+        <div class="flex justify-between pt-1 border-t border-[#232e3a]"><span>Residual</span><span class="text-[#43b98c]">${mb.residual_m3 || 0} m³</span></div>
       `;
 
       const rasterUrl = floodDepthMode === 'max' && data.max_raster_png_data_url ? data.max_raster_png_data_url : data.raster_png_data_url;
@@ -1324,7 +1284,7 @@
           el.type = 'button';
           el.className = 'ut-focus-marker pointer-events-auto';
           const c = semanticRiskColor(l.risk_level);
-          el.innerHTML = `<span class="ct-status-dot" style="background:${c}"></span><span>${esc(l.name)}</span><span class="mono text-[#A0ADBD]">${l.modeled_max_depth_m}m</span>`;
+          el.innerHTML = `<span class="ct-status-dot" style="background:${c}"></span><span>${esc(l.name)}</span><span class="mono text-[#a3b0bd]">${l.modeled_max_depth_m}m</span>`;
           el.onclick = () => flyToLocation(l.id);
           const mk = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -8] })
             .setLngLat(l.coordinates)
@@ -1337,16 +1297,16 @@
       listEl.innerHTML = (data.location_impacts || []).map(l => {
         const c = semanticRiskColor(l.risk_level);
         return `
-          <button type="button" onclick="flyToLocation('${esc(l.id)}')" class="w-full text-left px-2.5 py-2 hover:bg-[#17212D] transition block">
+          <button type="button" onclick="flyToLocation('${esc(l.id)}')" class="w-full text-left px-2.5 py-2 hover:bg-[#1a232d] transition block">
             <div class="flex justify-between items-center gap-2 text-xs">
-              <span class="font-medium text-[#F4F6F8] truncate">${esc(l.name)}</span>
+              <span class="font-medium text-[#e9eef3] truncate">${esc(l.name)}</span>
               <span class="mono text-[11px] flex items-center gap-1.5 shrink-0 whitespace-nowrap" style="color:${c}">
                 <span class="ct-status-dot" style="background:${c}"></span>
                 ${esc(l.risk_level)} · ${l.modeled_max_depth_m}m
               </span>
             </div>
-            <div class="text-[10.5px] mono text-[#738196] mt-0.5 flex justify-between">
-              <span>DSM Min: ${l.dsm_elevation_m} m</span>
+            <div class="text-[10.5px] mono text-[#7d8b99] mt-0.5 flex justify-between">
+              <span>Ground: ${l.dsm_elevation_m} m</span>
               <span>Area: ${l.inundated_area_km2} km²</span>
             </div>
           </button>
@@ -1372,7 +1332,7 @@
       const modeHist = activeScenarioData.scenario?.mode === 'historical_replay';
       const rainReadout = modeHist ? `${fr.rain_mm_hr} mm/hr · Cum ${cumRain.toFixed(1)} mm obs` : `${fr.rain_mm_hr} mm/hr`;
       document.getElementById('timeline-label').innerText = `${fr.label} (${rainReadout})`;
-      document.getElementById('timeline-step-stats').innerText = `${fr.stored_mcm} MCM | ${fr.urban_inundated_km2} km²`;
+      document.getElementById('timeline-step-stats').innerText = `${fr.stored_mcm.toFixed(1)} million m³, ${fr.urban_inundated_km2.toFixed(1)} km² flooded`;
       if (map && map.getSource('flood-raster-src') && fr.raster_png_data_url) {
         const useUrl = (floodDepthMode === 'max' && idx === activeScenarioData.timeline_frames.length - 1 && activeScenarioData.max_raster_png_data_url)
           ? activeScenarioData.max_raster_png_data_url
@@ -1451,12 +1411,12 @@
       const pctV = c.pct_delta_stored_volume !== null ? ` (${c.pct_delta_stored_volume >= 0 ? '+' : ''}${c.pct_delta_stored_volume}%)` : ' (N/A)';
       const pctA = c.pct_delta_inundated_area !== null ? ` (${c.pct_delta_inundated_area >= 0 ? '+' : ''}${c.pct_delta_inundated_area}%)` : ' (N/A)';
       const exp = c.infrastructure_exposure_comparison;
-      const expRow = exp ? `<div class="flex justify-between"><span>Exposed Bldgs:</span><span class="text-[#F16D75]">${exp.deltas.exposed_buildings_count >= 0 ? '+' : ''}${exp.deltas.exposed_buildings_count}</span></div><div class="flex justify-between"><span>Exposed Roads:</span><span class="text-[#36C2C9]">${exp.deltas.exposed_roads_km >= 0 ? '+' : ''}${exp.deltas.exposed_roads_km} km</span></div>` : '';
+      const expRow = exp ? `<div class="flex justify-between"><span>Exposed Bldgs:</span><span class="text-[#eb6263]">${exp.deltas.exposed_buildings_count >= 0 ? '+' : ''}${exp.deltas.exposed_buildings_count}</span></div><div class="flex justify-between"><span>Exposed Roads:</span><span class="text-[#A3B0BD]">${exp.deltas.exposed_roads_km >= 0 ? '+' : ''}${exp.deltas.exposed_roads_km} km</span></div>` : '';
       box.innerHTML = `
-        <div class="text-[#F4F6F8] font-medium font-sans">${esc(c.baseline_scenario)} vs ${esc(c.alternate_scenario)}</div>
-        <div class="flex justify-between"><span>Delta Volume:</span><span class="text-[#62B5F5]">${c.delta_stored_volume_mcm >= 0 ? '+' : ''}${c.delta_stored_volume_mcm} MCM${esc(pctV)}</span></div>
-        <div class="flex justify-between"><span>Delta Area:</span><span class="text-[#E9B65C]">${c.delta_inundated_area_km2 >= 0 ? '+' : ''}${c.delta_inundated_area_km2} km²${esc(pctA)}</span></div>
-        <div class="flex justify-between"><span>Delta Max Depth:</span><span class="text-[#F16D75]">${c.delta_max_urban_depth_m >= 0 ? '+' : ''}${c.delta_max_urban_depth_m} m</span></div>
+        <div class="text-[#e9eef3] font-medium font-sans">${esc(c.baseline_scenario)} vs ${esc(c.alternate_scenario)}</div>
+        <div class="flex justify-between"><span>Delta Volume:</span><span class="text-[#338ced]">${c.delta_stored_volume_mcm >= 0 ? '+' : ''}${c.delta_stored_volume_mcm} MCM${esc(pctV)}</span></div>
+        <div class="flex justify-between"><span>Delta Area:</span><span class="text-[#dfa338]">${c.delta_inundated_area_km2 >= 0 ? '+' : ''}${c.delta_inundated_area_km2} km²${esc(pctA)}</span></div>
+        <div class="flex justify-between"><span>Delta Max Depth:</span><span class="text-[#eb6263]">${c.delta_max_urban_depth_m >= 0 ? '+' : ''}${c.delta_max_urban_depth_m} m</span></div>
         ${expRow}
       `;
       if (map && map.getSource('flood-delta-src') && c.delta_raster_png_data_url && activeScenarioData?.domain) {
@@ -1527,7 +1487,7 @@
       const box = document.getElementById('saved-crud-confirm');
       box.classList.remove('hidden');
       box.innerHTML = `
-        <div class="text-[#A0ADBD]">Rename selected preset:</div>
+        <div class="text-[#a3b0bd]">Rename selected preset:</div>
         <div class="flex gap-1">
           <input id="rename-preset-input" type="text" class="ct-input flex-1 text-xs py-0.5" value="${esc(key)}" />
           <button type="button" onclick="confirmRenameSaved('${esc(key)}')" class="ct-btn ct-btn-primary ct-btn-sm py-0.5">OK</button>
@@ -1554,9 +1514,9 @@
       const box = document.getElementById('saved-crud-confirm');
       box.classList.remove('hidden');
       box.innerHTML = `
-        <div class="text-[#F16D75]">Delete saved scenario "${esc(key)}"?</div>
+        <div class="text-[#eb6263]">Delete saved scenario "${esc(key)}"?</div>
         <div class="flex gap-1.5">
-          <button type="button" onclick="confirmDeleteSaved('${esc(key)}')" class="ct-btn ct-btn-sm py-0.5 text-[#F16D75] border-[#F16D75]/50">Confirm Delete</button>
+          <button type="button" onclick="confirmDeleteSaved('${esc(key)}')" class="ct-btn ct-btn-sm py-0.5 text-[#eb6263] border-[#eb6263]/50">Confirm Delete</button>
           <button type="button" onclick="hideCrudBox()" class="ct-btn ct-btn-sm py-0.5">Cancel</button>
         </div>
       `;
@@ -1605,7 +1565,7 @@
 
     function toggle3DPitch() {
       is3DPitch = !is3DPitch;
-      document.getElementById('btn-tilt').innerText = is3DPitch ? '3D Pitch' : '2D Top';
+      document.getElementById('btn-tilt').innerText = is3DPitch ? 'Tilt' : 'Top view';
       if (map) map.easeTo({ pitch: is3DPitch ? 52 : 0, duration: motionDur(450) });
     }
 
@@ -1623,7 +1583,7 @@
       const nextIdx = (levels.indexOf(terrainExaggeration) + 1) % levels.length;
       terrainExaggeration = levels[nextIdx];
       const btn = document.getElementById('btn-terrain');
-      if (btn) btn.innerText = terrainExaggeration > 0 ? `3D DEM ${terrainExaggeration}x` : '2D DEM 0x';
+      if (btn) btn.innerText = terrainExaggeration > 0 ? `Relief ${terrainExaggeration}x` : 'Relief off';
       try {
         if (map) {
           if (terrainExaggeration > 0 && map.getSource('copernicus-terrain')) {
@@ -1741,9 +1701,9 @@
       ['outputs', 'exposure', 'boundaries'].forEach(t => {
         document.getElementById(`rtab-${t}`).classList.toggle('hidden', t !== tab);
         const btn = document.getElementById(`rtab-btn-${t}`);
-        btn.classList.toggle('text-[#62B5F5]', t === tab);
-        btn.classList.toggle('border-[#62B5F5]', t === tab);
-        btn.classList.toggle('text-[#A0ADBD]', t !== tab);
+        btn.classList.toggle('text-[#338ced]', t === tab);
+        btn.classList.toggle('border-[#338ced]', t === tab);
+        btn.classList.toggle('text-[#a3b0bd]', t !== tab);
         btn.classList.toggle('border-transparent', t !== tab);
       });
       if (tab === 'exposure') refreshActiveExposure();
@@ -1764,8 +1724,8 @@
       const tierLines = Object.entries(e.buildings.depth_tiers_count || {}).map(([k, v]) => `<div class="flex justify-between"><span>${esc(k)}</span><span>${v} bldgs</span></div>`).join('');
       const roadLines = (e.roads.by_highway_class || []).slice(0, 5).map(rc => `<div class="flex justify-between"><span>${esc(rc.highway_class)}</span><span>${rc.exposed_length_km} km</span></div>`).join('');
       document.getElementById('ut-exp-breakdown').innerHTML = `
-        <div class="border-t border-[#253140] pt-2 space-y-1"><div class="text-[10px] font-sans text-[#738196] uppercase">Building Depth Tiers</div>${tierLines}</div>
-        <div class="border-t border-[#253140] pt-2 space-y-1"><div class="text-[10px] font-sans text-[#738196] uppercase">Top Road Classes</div>${roadLines}</div>
+        <div class="border-t border-[#232e3a] pt-2 space-y-1"><div class="text-[10px] font-sans text-[#7d8b99] uppercase">Building Depth Tiers</div>${tierLines}</div>
+        <div class="border-t border-[#232e3a] pt-2 space-y-1"><div class="text-[10px] font-sans text-[#7d8b99] uppercase">Top Road Classes</div>${roadLines}</div>
       `;
     }
 
@@ -1806,12 +1766,12 @@
       });
       document.getElementById('ut-nb-summary').innerText = `${inDom.length} in-domain regions · ${activeNeighbourhoodData.outside_domain_regions_count} outside domain`;
       document.getElementById('ut-nb-list').innerHTML = inDom.slice(0, 36).map(rg => `
-        <button type="button" onclick="flyToCoords(${rg.centroid[0]}, ${rg.centroid[1]})" class="w-full text-left px-2.5 py-2 hover:bg-[#17212D] transition block">
+        <button type="button" onclick="flyToCoords(${rg.centroid[0]}, ${rg.centroid[1]})" class="w-full text-left px-2.5 py-2 hover:bg-[#1a232d] transition block">
           <div class="flex justify-between items-center gap-2">
-            <span class="font-medium text-[#F4F6F8] truncate">${esc(rg.name)}</span>
-            <span class="mono text-[10.5px] text-[#36C2C9] shrink-0">${rg.inundated_area_km2} km² (${rg.inundated_pct_of_in_domain}%)</span>
+            <span class="font-medium text-[#e9eef3] truncate">${esc(rg.name)}</span>
+            <span class="mono text-[10.5px] text-[#A3B0BD] shrink-0">${rg.inundated_area_km2} km² (${rg.inundated_pct_of_in_domain}%)</span>
           </div>
-          <div class="mono text-[10px] text-[#738196] flex justify-between mt-0.5">
+          <div class="mono text-[10px] text-[#7d8b99] flex justify-between mt-0.5">
             <span>Cov ${rg.domain_coverage_pct}% · Max ${rg.max_depth_m}m</span>
             <span>${rg.exposed_buildings_count} bldgs · ${rg.exposed_roads_km} km</span>
           </div>
@@ -1854,21 +1814,16 @@
       if (vp) map.flyTo({ ...vp, duration: motionDur(800) });
     }
 
-    // Lightweight Guided Demonstration Sequence (13 Steps)
+    // Lightweight Guided Demonstration Sequence (8 steps)
     const DEMO_STEPS = [
-      { title: 'CivicTwin-R Overview', desc: 'Introduction to South Chennai pilot & architectural isolation from bench IoT nodes.', action: () => window.open('/showcase#urbantwin', '_blank') },
-      { title: 'Chennai 3D Geographical Explorer', desc: 'Inspect Copernicus GLO-30 3D DEM relief (`3x`), 18,198 extruded buildings, 465 waterways & 56 WFS stations.', action: () => resetOverview() },
-      { title: 'Selected Neighbourhood: Velachery', desc: 'Fly to Velachery basin hotspot and click any building or road for observed vs derived vs modeled provenance.', action: () => flyToLocation('velachery') },
-      { title: 'Heavy-Rainfall Landlab Simulation', desc: 'Execute 45 mm/hr 4h monsoon overland routing over 111x175 UTM44N grid with full water balance.', action: () => applyPresetScenario('heavy_rainfall') },
-      { title: 'Side-by-Side Scenario Comparison', desc: 'Compare Heavy Rain vs Degraded 25% Drainage side-by-side with swipe curtain & delta raster.', action: () => toggleComparisonWorkspace(true) },
-      { title: 'Infrastructure Exposure Engine', desc: 'Evaluate EPSG:32644 projected buildings, OSM civic facilities, road km, watersheds & GCC wards.', action: () => switchRightPanel('exposure') },
-      { title: 'Cyclone Michaung Historical Replay', desc: 'Drive Landlab with preserved Dec 2023 hourly rainfall showing observed vs modeled tags.', action: () => { toggleComparisonWorkspace(false); applyPresetScenario('michaung_replay'); } },
-      { title: 'Offline A4 PDF Report Export', desc: 'Download print-ready ReportLab engineering report with actual maps, exposure & limitations.', action: () => downloadPdfReport() },
-      { title: 'Experimental Three.js Tank Lab', desc: 'Examine the isolated virtual bench two-tank twin running RK4 ODE over MQTT QoS 1.', action: () => window.open('/showcase#twin3d', '_blank') },
-      { title: 'Mosquitto MQTT & Node-RED UI', desc: 'Observe live broker message delivery and Node-RED operational dashboard on :1880/ui.', action: () => window.open('http://127.0.0.1:1880/ui/', '_blank') },
-      { title: 'InfluxDB 2.x & SQLite WAL', desc: 'Verify dual-write telemetry storage across InfluxDB :8086 and SQLite explorer.', action: () => window.open('/showcase#database', '_blank') },
-      { title: 'Sensor Dropout & Hysteresis Recovery', desc: 'Inspect FRESH/STALE/OFFLINE transitions and anti-chatter 3% warning hysteresis.', action: () => window.open('/showcase#reliability', '_blank') },
-      { title: 'Missing-Data Reconstruction Benchmarks', desc: 'Review zero-leakage causal RK4 vs LOCF and retrospective linear interpolation.', action: () => window.open('/showcase#reconstruction', '_blank') }
+      { title: 'The map', desc: 'South Chennai with its relief, 18,198 mapped buildings, waterways and monitoring stations.', action: () => resetOverview() },
+      { title: 'Velachery', desc: 'A low-lying area with a record of flooding. Click a building, road or the ground to see its details and where they come from.', action: () => flyToLocation('velachery') },
+      { title: 'Heavy rain', desc: 'Runs 45 mm/h for four hours over the terrain and shows where water collects.', action: () => applyPresetScenario('heavy_rainfall') },
+      { title: 'Blocked drains', desc: 'The same storm with drains at a quarter of their capacity, side by side.', action: () => toggleComparisonWorkspace(true) },
+      { title: 'What is in the water', desc: 'Counts mapped buildings and roads standing in modelled water.', action: () => switchRightPanel('exposure') },
+      { title: 'Cyclone Michaung', desc: 'Drives the model with the hourly rainfall of December 2023 from ERA5 reanalysis.', action: () => { toggleComparisonWorkspace(false); applyPresetScenario('michaung_replay'); } },
+      { title: 'Report', desc: 'Downloads the current scenario as a PDF.', action: () => downloadPdfReport() },
+      { title: 'The tank twin', desc: 'Opens the two-tank bench twin in a new tab.', action: () => window.open('/#twin', '_blank') },
     ];
     let demoStepIdx = 0;
 
@@ -1940,7 +1895,7 @@
         searchBox.innerHTML = '';
         if (!d.results.length) {
           const empty = document.createElement('div');
-          empty.className = 'p-2.5 text-[#738196]';
+          empty.className = 'p-2.5 text-[#7d8b99]';
           empty.textContent = 'No matching South Chennai location';
           searchBox.appendChild(empty);
         } else {
@@ -1948,8 +1903,8 @@
             const row = document.createElement('button');
             row.type = 'button';
             row.role = 'option';
-            row.className = 'w-full text-left p-2.5 hover:bg-[#17212D] cursor-pointer flex justify-between items-center transition';
-            row.innerHTML = `<span class="text-[#F4F6F8] font-medium">${esc(item.name)}</span><span class="text-[10.5px] mono text-[#62B5F5]">${esc(item.category)}</span>`;
+            row.className = 'w-full text-left p-2.5 hover:bg-[#1a232d] cursor-pointer flex justify-between items-center transition';
+            row.innerHTML = `<span class="text-[#e9eef3] font-medium">${esc(item.name)}</span><span class="text-[10.5px] mono text-[#338ced]">${esc(item.category)}</span>`;
             row.onclick = () => pickSearch(item.coordinates, item.zoom || 14.2);
             searchBox.appendChild(row);
           });

@@ -26,10 +26,10 @@ Every extruded footprint carries `height_source`:
 | :--- | :---: | :--- |
 | `data/processed/chennai_arg_rainfall.csv` | `328` rows (`13` subbasins) | **CFM-DSS ARG**: Contains no lat/lon columns; surfaced strictly in non-spatial basin analytics (`/api/urban/historical/arg-analytics`) so no station positions are ever fabricated. |
 | `data/processed/chennai_reservoirs.csv` | `5` WRD reservoirs | **WRD Lake Operation System**: Chembarambakkam (`103.215 MCM`), RedHills, Poondi, Cholavaram, Thervoy Kandigai capacities and live fill percentages. |
-| `data/processed/chennai_michaung_hourly.csv` & `data/raw/chennai_michaung_hourly_raw.json` | `144` hourly steps | **ERA5 / IMD Calibrated**: Dec 1–6, 2023 Cyclone Michaung precipitation series (`369.8 mm` 6-day cumulative, `259.4 mm` peak 24h replay window Dec 4–5, `26.1 mm/hr` peak hourly rate) driving historical replay. |
+| `data/processed/chennai_michaung_hourly.csv` & `data/raw/chennai_michaung_hourly_raw.json` | `144` hourly steps | **Open-Meteo archive, ERA5 reanalysis** at 13.08 N, 80.27 E (not a gauge record, not calibrated to IMD): Dec 1–6, 2023 Cyclone Michaung precipitation series (`369.8 mm` 6-day cumulative, `259.4 mm` peak 24h replay window Dec 4–5, `26.1 mm/hr` peak hourly rate) driving historical replay. |
 | `data/raw/cfm_dashboard_raw.json` | Raw corpus snapshot | Preserved upstream CFM-DSS JSON payload. |
 
 ---
 
 ## 3. Third-Party Library Attributions
-MapLibre GL JS (BSD-3-Clause), Three.js & OrbitControls (MIT), Chart.js (MIT), Tailwind CSS Play CDN bundle cached locally (MIT), FastAPI (MIT), Landlab (MIT), GeoPandas/Shapely/Rasterio/PyProj (BSD/MIT), PyOsmium (BSD), Eclipse Mosquitto (EPL-2.0/EDL-1.0), Node-RED (Apache-2.0), InfluxDB 2.x (MIT).
+MapLibre GL JS (BSD-3-Clause), Three.js & OrbitControls (MIT), IBM Plex Sans (OFL 1.1, licence in `backend/app/static/fonts/`), utility classes generated with Tailwind CSS (MIT), FastAPI (MIT), Landlab (MIT), GeoPandas/Shapely/Rasterio/PyProj (BSD/MIT), PyOsmium (BSD), Eclipse Mosquitto (EPL-2.0/EDL-1.0), Node-RED (Apache-2.0), InfluxDB 2.x (MIT).

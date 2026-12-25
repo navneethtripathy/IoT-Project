@@ -1,0 +1,348 @@
+{
+  "experiment": "Live twin validation with noise, outlet mismatch and unknown inflow changes",
+  "data_source": "SIMULATED VALIDATION",
+  "reference": {
+    "duration_sec": 5400.0,
+    "sample_interval_sec": 5.0,
+    "seeds": [
+      11,
+      23,
+      37,
+      41,
+      59,
+      67
+    ],
+    "outlet_coefficient_errors": [
+      -0.08,
+      0.0,
+      0.08
+    ],
+    "sensor_noise_std_cm": 0.3
+  },
+  "information": {
+    "online": "locf, causal_trend and twin_online use only readings before the outage",
+    "retrospective": "linear_interpolation and twin_bridged also use the first reading after it"
+  },
+  "tracking": {
+    "metered": {
+      "raw_sensor": {
+        "mae_cm": 0.234,
+        "rmse_cm": 0.295,
+        "max_error_cm": 1.338,
+        "points": 36000
+      },
+      "twin": {
+        "mae_cm": 0.096,
+        "rmse_cm": 0.121,
+        "max_error_cm": 0.505,
+        "points": 36000
+      },
+      "interval_95_coverage_pct": 97.8
+    },
+    "not_metered": {
+      "raw_sensor": {
+        "mae_cm": 0.234,
+        "rmse_cm": 0.295,
+        "max_error_cm": 1.338,
+        "points": 36000
+      },
+      "twin": {
+        "mae_cm": 0.138,
+        "rmse_cm": 0.173,
+        "max_error_cm": 0.968,
+        "points": 36000
+      },
+      "interval_95_coverage_pct": 96.8
+    }
+  },
+  "gap_reconstruction": [
+    {
+      "gap_sec": 30,
+      "inflow": "metered",
+      "methods": {
+        "locf": {
+          "mae_cm": 0.372,
+          "rmse_cm": 0.495,
+          "max_error_cm": 2.353,
+          "points": 2880
+        },
+        "causal_trend": {
+          "mae_cm": 1.058,
+          "rmse_cm": 1.399,
+          "max_error_cm": 6.395,
+          "points": 2880
+        },
+        "twin_online": {
+          "mae_cm": 0.133,
+          "rmse_cm": 0.195,
+          "max_error_cm": 1.965,
+          "points": 2880
+        },
+        "linear_interpolation": {
+          "mae_cm": 0.173,
+          "rmse_cm": 0.219,
+          "max_error_cm": 0.938,
+          "points": 2880
+        },
+        "twin_bridged": {
+          "mae_cm": 0.129,
+          "rmse_cm": 0.17,
+          "max_error_cm": 0.929,
+          "points": 2880
+        }
+      }
+    },
+    {
+      "gap_sec": 60,
+      "inflow": "metered",
+      "methods": {
+        "locf": {
+          "mae_cm": 0.634,
+          "rmse_cm": 0.868,
+          "max_error_cm": 4.692,
+          "points": 5256
+        },
+        "causal_trend": {
+          "mae_cm": 1.68,
+          "rmse_cm": 2.222,
+          "max_error_cm": 8.894,
+          "points": 5256
+        },
+        "twin_online": {
+          "mae_cm": 0.209,
+          "rmse_cm": 0.356,
+          "max_error_cm": 4.102,
+          "points": 5256
+        },
+        "linear_interpolation": {
+          "mae_cm": 0.206,
+          "rmse_cm": 0.263,
+          "max_error_cm": 1.485,
+          "points": 5256
+        },
+        "twin_bridged": {
+          "mae_cm": 0.158,
+          "rmse_cm": 0.214,
+          "max_error_cm": 1.353,
+          "points": 5256
+        }
+      }
+    },
+    {
+      "gap_sec": 120,
+      "inflow": "metered",
+      "methods": {
+        "locf": {
+          "mae_cm": 1.106,
+          "rmse_cm": 1.594,
+          "max_error_cm": 7.139,
+          "points": 9504
+        },
+        "causal_trend": {
+          "mae_cm": 2.191,
+          "rmse_cm": 2.882,
+          "max_error_cm": 10.3,
+          "points": 9504
+        },
+        "twin_online": {
+          "mae_cm": 0.429,
+          "rmse_cm": 0.708,
+          "max_error_cm": 5.91,
+          "points": 9504
+        },
+        "linear_interpolation": {
+          "mae_cm": 0.294,
+          "rmse_cm": 0.391,
+          "max_error_cm": 2.459,
+          "points": 9504
+        },
+        "twin_bridged": {
+          "mae_cm": 0.246,
+          "rmse_cm": 0.342,
+          "max_error_cm": 2.379,
+          "points": 9504
+        }
+      }
+    },
+    {
+      "gap_sec": 300,
+      "inflow": "metered",
+      "methods": {
+        "locf": {
+          "mae_cm": 2.354,
+          "rmse_cm": 3.269,
+          "max_error_cm": 15.413,
+          "points": 16920
+        },
+        "causal_trend": {
+          "mae_cm": 3.052,
+          "rmse_cm": 3.955,
+          "max_error_cm": 15.429,
+          "points": 16920
+        },
+        "twin_online": {
+          "mae_cm": 1.86,
+          "rmse_cm": 2.842,
+          "max_error_cm": 17.231,
+          "points": 16920
+        },
+        "linear_interpolation": {
+          "mae_cm": 0.912,
+          "rmse_cm": 1.209,
+          "max_error_cm": 5.531,
+          "points": 16920
+        },
+        "twin_bridged": {
+          "mae_cm": 0.764,
+          "rmse_cm": 1.027,
+          "max_error_cm": 5.138,
+          "points": 16920
+        }
+      }
+    },
+    {
+      "gap_sec": 30,
+      "inflow": "not metered",
+      "methods": {
+        "locf": {
+          "mae_cm": 0.372,
+          "rmse_cm": 0.495,
+          "max_error_cm": 2.353,
+          "points": 2880
+        },
+        "causal_trend": {
+          "mae_cm": 1.058,
+          "rmse_cm": 1.399,
+          "max_error_cm": 6.395,
+          "points": 2880
+        },
+        "twin_online": {
+          "mae_cm": 0.254,
+          "rmse_cm": 0.342,
+          "max_error_cm": 2.3,
+          "points": 2880
+        },
+        "linear_interpolation": {
+          "mae_cm": 0.173,
+          "rmse_cm": 0.219,
+          "max_error_cm": 0.938,
+          "points": 2880
+        },
+        "twin_bridged": {
+          "mae_cm": 0.141,
+          "rmse_cm": 0.182,
+          "max_error_cm": 0.929,
+          "points": 2880
+        }
+      }
+    },
+    {
+      "gap_sec": 60,
+      "inflow": "not metered",
+      "methods": {
+        "locf": {
+          "mae_cm": 0.634,
+          "rmse_cm": 0.868,
+          "max_error_cm": 4.692,
+          "points": 5256
+        },
+        "causal_trend": {
+          "mae_cm": 1.68,
+          "rmse_cm": 2.222,
+          "max_error_cm": 8.894,
+          "points": 5256
+        },
+        "twin_online": {
+          "mae_cm": 0.388,
+          "rmse_cm": 0.548,
+          "max_error_cm": 4.371,
+          "points": 5256
+        },
+        "linear_interpolation": {
+          "mae_cm": 0.206,
+          "rmse_cm": 0.263,
+          "max_error_cm": 1.485,
+          "points": 5256
+        },
+        "twin_bridged": {
+          "mae_cm": 0.173,
+          "rmse_cm": 0.229,
+          "max_error_cm": 1.396,
+          "points": 5256
+        }
+      }
+    },
+    {
+      "gap_sec": 120,
+      "inflow": "not metered",
+      "methods": {
+        "locf": {
+          "mae_cm": 1.106,
+          "rmse_cm": 1.594,
+          "max_error_cm": 7.139,
+          "points": 9504
+        },
+        "causal_trend": {
+          "mae_cm": 2.191,
+          "rmse_cm": 2.882,
+          "max_error_cm": 10.3,
+          "points": 9504
+        },
+        "twin_online": {
+          "mae_cm": 0.687,
+          "rmse_cm": 1.036,
+          "max_error_cm": 6.213,
+          "points": 9504
+        },
+        "linear_interpolation": {
+          "mae_cm": 0.294,
+          "rmse_cm": 0.391,
+          "max_error_cm": 2.459,
+          "points": 9504
+        },
+        "twin_bridged": {
+          "mae_cm": 0.249,
+          "rmse_cm": 0.345,
+          "max_error_cm": 2.396,
+          "points": 9504
+        }
+      }
+    },
+    {
+      "gap_sec": 300,
+      "inflow": "not metered",
+      "methods": {
+        "locf": {
+          "mae_cm": 2.354,
+          "rmse_cm": 3.269,
+          "max_error_cm": 15.413,
+          "points": 16920
+        },
+        "causal_trend": {
+          "mae_cm": 3.052,
+          "rmse_cm": 3.955,
+          "max_error_cm": 15.429,
+          "points": 16920
+        },
+        "twin_online": {
+          "mae_cm": 2.296,
+          "rmse_cm": 3.412,
+          "max_error_cm": 17.526,
+          "points": 16920
+        },
+        "linear_interpolation": {
+          "mae_cm": 0.912,
+          "rmse_cm": 1.209,
+          "max_error_cm": 5.531,
+          "points": 16920
+        },
+        "twin_bridged": {
+          "mae_cm": 0.79,
+          "rmse_cm": 1.064,
+          "max_error_cm": 5.4,
+          "points": 16920
+        }
+      }
+    }
+  ]
+}

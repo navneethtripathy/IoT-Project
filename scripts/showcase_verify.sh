@@ -46,7 +46,7 @@ else
     FAILURES=$((FAILURES + 1))
 fi
 
-if curl -sf "http://${API_HOST}:${API_PORT}/urban-twin" | grep -q "Chennai 3D Urban Flood Digital Twin"; then
+if curl -sf "http://${API_HOST}:${API_PORT}/urban-twin" | grep -q "<title>City map"; then
     echo "[PASS] Urban Twin UI: /urban-twin OK"
 else
     echo "[FAIL] Urban Twin UI: /urban-twin check failed"

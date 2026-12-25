@@ -31,6 +31,7 @@ import io
 import json
 import logging
 import math
+import threading
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -231,7 +232,7 @@ class HydroScenarioConfig:
 
 
 def load_michaung_storm_window(hours: int = 24) -> Tuple[List[float], List[str], Dict[str, Any]]:
-    """Load the peak observed Cyclone Michaung 2023 rainfall window from preserved CSV."""
+    """Load the peak Cyclone Michaung 2023 rainfall window (ERA5 reanalysis) from preserved CSV."""
     if not MICHAUNG_CSV_PATH.exists():
         raise FileNotFoundError(f"Preserved Michaung CSV missing: {MICHAUNG_CSV_PATH}")
     rows = list(csv.DictReader(open(MICHAUNG_CSV_PATH)))
@@ -255,7 +256,7 @@ def load_michaung_storm_window(hours: int = 24) -> Tuple[List[float], List[str],
         "peak_hourly_mm": round(max(window_vals), 2) if window_vals else 0.0,
         "full_dataset_cumulative_mm": round(sum(vals), 2),
         "station_coordinates": [80.2707, 13.0827],
-        "provenance": "ERA5_IMD_Calibrated (observed historical rainfall)",
+        "provenance": "Open-Meteo archive, ERA5 reanalysis (historical, gridded; not a rain gauge)",
     }
     return window_vals, window_ts, meta
 
@@ -336,8 +337,8 @@ PREDEFINED_SCENARIOS: Dict[str, HydroScenarioConfig] = {
         drainage_efficiency_pct=65.0,
         nominal_drain_cap_mm_hr=12.0,
         chembarambakkam_discharge_cusecs=0.0,
-        description="Driven by actual preserved hourly rainfall observations from Dec 2023 Cyclone Michaung; spatial inundation depths are simulated terrain reconstructions.",
-        provenance_tags=["observed_historical_rainfall", "simulated_terrain_reconstruction"],
+        description="Driven by hourly ERA5 reanalysis rainfall for Cyclone Michaung, December 2023; spatial inundation depths are simulated terrain reconstructions.",
+        provenance_tags=["era5_reanalysis_rainfall", "simulated_terrain_reconstruction"],
     ),
     "monitoring_dropout": HydroScenarioConfig(
         scenario_id="monitoring_dropout",
@@ -610,6 +611,7 @@ class ChennaiTerrainTwinEngine:
     def __init__(self, dem_npz_path: Path = DEM_NPZ_PATH):
         self._dem_path = dem_npz_path
         self._loaded = False
+        self._lock = threading.RLock()
         self._cache: Dict[str, Dict[str, Any]] = {}
         self._saved_scenarios_path = _PROJECT_ROOT / "data" / "geo" / "processed" / "saved_scenarios.json"
         self._tf_to_utm = Transformer.from_crs(WGS84_CRS, UTM44N_CRS, always_xy=True)
@@ -720,10 +722,14 @@ class ChennaiTerrainTwinEngine:
         if not self._loaded:
             raise RuntimeError("DEM terrain grid not loaded.")
         cfg.validate()
-        ckey = cfg.cache_key()
-        if ckey in self._cache:
+        # One solve at a time: a second request for the same scenario waits for the cached result.
+        with self._lock:
+            ckey = cfg.cache_key()
+            if ckey not in self._cache:
+                self._solve(cfg, ckey)
             return self._cache[ckey]
 
+    def _solve(self, cfg: HydroScenarioConfig, ckey: str) -> Dict[str, Any]:
         t0 = time.time()
 
         # Prepare rainfall schedule & step durations
@@ -841,7 +847,7 @@ class ChennaiTerrainTwinEngine:
                     "cache_key": ckey,
                     "app_version": "1.0.0",
                     "solver_version": f"Landlab {getattr(landlab, '__version__', '2.x')} (de Almeida et al. 2012)",
-                    "dataset_version": "Copernicus-GLO30-150m + OSM-South-Chennai + TN-CFM-DSS-WFS + ERA5-IMD-Michaung",
+                    "dataset_version": "Copernicus-GLO30-150m + OSM-South-Chennai + TN-CFM-DSS-WFS + ERA5-Michaung",
                     "grid_shape": [self.rows, self.cols],
                     "dx_m": self.dx_m,
                     "crs": UTM44N_CRS,
@@ -1060,16 +1066,16 @@ class ChennaiTerrainTwinEngine:
         d = np.where(urban_or_wet, depth, 0.0)
         rgba = np.zeros((self.rows, self.cols, 4), dtype=np.uint8)
 
-        # Threshold masks matching scientific legend
+        # One hue, brighter with depth; keep in step with the legend in urban_twin.html
         m1 = (d >= 0.03) & (d < 0.15)
         m2 = (d >= 0.15) & (d < 0.30)
         m3 = (d >= 0.30) & (d < 0.60)
         m4 = d >= 0.60
 
-        rgba[m1] = [6, 182, 212, 130]     # Shallow cyan
-        rgba[m2] = [59, 130, 246, 165]    # Moderate blue
-        rgba[m3] = [245, 158, 11, 195]    # High amber
-        rgba[m4] = [239, 68, 68, 220]     # Severe red
+        rgba[m1] = [28, 87, 150, 170]
+        rgba[m2] = [51, 140, 237, 185]
+        rgba[m3] = [126, 182, 245, 205]
+        rgba[m4] = [214, 232, 252, 225]
 
         buf = io.BytesIO()
         Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")

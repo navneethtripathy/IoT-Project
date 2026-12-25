@@ -13,10 +13,9 @@
 # • Your Mac host accesses all services via localhost:<port>.
 # • Node-RED runs inside a container and therefore must reach the
 #   backend via http://backend:8000, NOT http://127.0.0.1:8000.
-#   The flows.json has been updated accordingly.
+#   BACKEND_URL below sets this.
 # • Wokwi runs in your browser and cannot reach container-internal
-#   hostnames. See the Wokwi section in docs/installation.md for
-#   the correct broker address to use.
+#   hostnames. See firmware/wokwi/README.md.
 #
 # USAGE
 # ─────────────────────────────────────────────────────────────────────
@@ -73,11 +72,11 @@ services:
       retries: 5
 
   # ── 3. Node-RED Dashboard ─────────────────────────────────────────
-  # The flows.json uses http://backend:8000 to reach the FastAPI
-  # backend (service name resolution inside Docker's network).
+  # flows.json reads BACKEND_URL and MQTT_BROKER_HOST, set below to the
+  # service names used inside Docker's network.
   # Your Mac browser opens the dashboard at http://localhost:1880/ui.
   nodered:
-    image: nodered/node-red:4.0
+    build: ./nodered            # official image plus the dashboard nodes
     container_name: civictwin-nodered
     ports:
       - "127.0.0.1:1880:1880"   # Node-RED editor + dashboard — loopback only
@@ -86,6 +85,9 @@ services:
       - ./nodered/flows.json:/data/flows.json:ro
     environment:
       - TZ=UTC
+      - BACKEND_URL=http://backend:8000
+      - MQTT_BROKER_HOST=mosquitto
+      - MQTT_BROKER_PORT=1883
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -108,6 +110,8 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: civictwin-backend
+    # Own the mounted data/ and results/ as you, not root. On Linux: export UID GID=$(id -g)
+    user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "127.0.0.1:8000:8000"   # FastAPI — loopback only
     environment:
@@ -123,6 +127,7 @@ services:
       # ── Storage: SQLite active; InfluxDB written in parallel ───────
       - STORAGE_BACKEND=${STORAGE_BACKEND:-sqlite}
       # ── API: bind to all interfaces inside the container ──────────
+      - NODERED_URL=http://nodered:1880
       - API_HOST=0.0.0.0
       - API_PORT=8000
       - LOG_LEVEL=${LOG_LEVEL:-INFO}
@@ -131,10 +136,28 @@ services:
       # Mount host data/ and results/ so exports survive container restart
       - ./data:/app/data
       - ./results:/app/results
+      - backend_run:/app/.run
     depends_on:
       mosquitto:
         condition: service_healthy
       influxdb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ── 5. Simulated sensor nodes (optional) ──────────────────────────
+  # Two software tanks for when no ESP32 is connected:
+  #   docker compose --profile simulator up -d --build
+  simulator:
+    build: .
+    container_name: civictwin-simulator
+    profiles: ["simulator"]
+    command: ["python", "scripts/mqtt_node_simulator.py", "--broker", "mosquitto", "--port", "1883", "--interval", "5"]
+    healthcheck:
+      disable: true
+    volumes:
+      - backend_run:/app/.run
+    depends_on:
+      mosquitto:
         condition: service_healthy
     restart: unless-stopped
 
@@ -144,3 +167,4 @@ volumes:
   mosquitto_log:
   influxdb_data:
   nodered_data:
+  backend_run:

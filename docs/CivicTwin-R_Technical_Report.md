@@ -11,6 +11,8 @@
 
 ---
 
+> **Status note, added after submission.** This report describes the software as it stood in October 2026 and is otherwise unchanged. Since then: a live twin (extended Kalman filter) was added and is evaluated in [METHODOLOGY.md](METHODOLOGY.md); the interface was rebuilt; the probe mounting height became part of the level calculation, `level = mounting height − distance`, because the formula in section 5.6 only holds for a probe at the rim, where its blind zone hides the alarm levels; and the test counts in section 9 are out of date. Two points in section 6 need care: the three parameter-mismatch rows come from a single seed (101), and since the *over*-estimated coefficient scored best there, they do not support the claim that calibration was the main source of error. The unmodelled inflow was. The hardware roadmap in section 11 has not been confirmed as carried out.
+
 ## 1. Project Overview & Executive Summary
 
 ### 1.1 Abstract
@@ -383,11 +385,11 @@ In strict accordance with scientific integrity and the professor's explicit dire
 3. **Long Gaps (120s / 2 Minutes):** In extended missing intervals, retrospective interpolation remains most accurate ($\text{MAE} = 0.6164\text{ cm}$, $\text{RMSE} = 0.6894\text{ cm}$). Among online estimators without future endpoints, LOCF holds $\text{MAE} = 0.8858\text{ cm}$, Causal Trend reaches $\text{MAE} = 0.9752\text{ cm}$, and the Physics Twin reaches $\text{MAE} = 1.2120\text{ cm}$. While unmeasured dynamic inflow induces mean shift, the physics twin enforces Torricelli equilibrium boundedness ($h_{\text{eq}} = (Q_{\text{in}}/k)^2$), preventing unphysical unbounded divergence.
 4. **Model Parameter Sensitivity:** In the 60s benchmark, perturbing the discharge coefficient $k$ by $\pm 15\%$ reveals distinct asymmetry. Under-estimating $k$ ($3.82$) leads to an increased MAE of $1.5209\text{ cm}$ (+30% error increase) due to simulated drainage retention, whereas over-estimating $k$ ($5.18$) yields an MAE of $0.8205\text{ cm}$. This demonstrates that accurate hydraulic calibration is vital to minimize bias in hydrodynamic twin models.
 
-![CivicTwin-R Missing-Data Reconstruction MAE vs. Gap Duration](results/plots/three_method_gap_length_mae.png)
+![CivicTwin-R Missing-Data Reconstruction MAE vs. Gap Duration](../results/plots/three_method_gap_length_mae.png)
 
-![CivicTwin-R Missing-Data Reconstruction RMSE vs. Gap Duration](results/plots/three_method_gap_length_rmse.png)
+![CivicTwin-R Missing-Data Reconstruction RMSE vs. Gap Duration](../results/plots/three_method_gap_length_rmse.png)
 
-![CivicTwin-R Missing Interval Trajectory Reconstruction Overlay (60s Gap)](results/plots/three_method_reconstruction_trajectories.png)
+![CivicTwin-R Missing Interval Trajectory Reconstruction Overlay (60s Gap)](../results/plots/three_method_reconstruction_trajectories.png)
 
 ---
 
@@ -453,9 +455,9 @@ graph LR
 - **Provenance Transparency:** Displays explicit source badges (`[OBSERVED]`, `[SYNTHETIC]`, `[REPLAYED]`, `[TWIN_ESTIMATED]`).
 - **Resilience Controls:** Dedicated buttons to trigger sensor dropout and network outage scenarios and observe real-time recovery.
 
-![CivicTwin-R Urban River Basin Scenario Inundation Trajectories](results/plots/scenario_water_levels.png)
+![CivicTwin-R Urban River Basin Scenario Inundation Trajectories](../results/plots/scenario_water_levels.png)
 
-![CivicTwin-R Sensor Dropout Simulation Timeline](results/plots/sensor_dropout_timeline.png)
+![CivicTwin-R Sensor Dropout Simulation Timeline](../results/plots/sensor_dropout_timeline.png)
 
 ---
 
