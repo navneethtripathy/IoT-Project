@@ -112,6 +112,8 @@ NODE_BIN, RED_JS, DIR, NR_PORT, API_URL = sys.argv[1:6]
 env = dict(os.environ)
 env["NODE_PATH"] = os.path.join(DIR, "nodered_runtime", "node_modules")
 env["BACKEND_URL"] = API_URL
+env.setdefault("MQTT_BROKER_HOST", "127.0.0.1")
+env.setdefault("MQTT_BROKER_PORT", "1883")
 with open(os.path.join(DIR, ".run", "logs", "nodered.log"), "a") as log:
     p = subprocess.Popen(
         [NODE_BIN, RED_JS, "--userDir", os.path.join(DIR, ".run", "nodered"), "--port", NR_PORT, os.path.join(DIR, "nodered", "flows.json")],

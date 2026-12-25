@@ -30,24 +30,30 @@ dependencies = [
     "geopandas>=1.0.0,<2.0",
     "landlab>=2.8.0,<3.0",
     "osmium>=4.0.0,<5.0",
-    "pillow>=10.0.0,<13.0",
+    "pillow>=13.0.0,<14.0",
     "reportlab>=4.0.0,<6.0",
     "requests>=2.31.0,<3.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8.0.0,<10.0",
-    "pytest-asyncio>=0.24.0,<1.0",
+    "pytest>=9.0.3,<10.0",
+    "pytest-asyncio>=1.0.0,<2.0",
     "httpx>=0.27.0,<1.0",
     "ruff>=0.6.0,<1.0",
     "bandit>=1.7.0,<2.0",
+    "pip-audit>=2.7.0,<3.0",
 ]
+browser = ["playwright>=1.45.0,<2.0"]
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["backend*", "digital_twin*", "experiments*", "scripts*"]
 exclude = ["data*", "results*", "reports*", "firmware*", "nodered*", "presentation*", "mqtt*", "docs*", "tests*"]
+
+[tool.setuptools.package-data]
+digital_twin = ["*.json"]
+"backend.app" = ["templates/*.html", "static/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
