@@ -96,6 +96,9 @@ class InfluxDBStorage(StorageBackend):
             if record.rain_indicator_pct is not None:
                 point.field("rain_indicator_pct", float(record.rain_indicator_pct))
 
+            if record.inflow_cm3_s is not None:
+                point.field("inflow_cm3_s", float(record.inflow_cm3_s))
+
             point.field("is_reconstructed", int(record.is_reconstructed))
             if record.reconstruction_method:
                 point.tag("reconstruction_method", record.reconstruction_method)
@@ -116,8 +119,9 @@ class InfluxDBStorage(StorageBackend):
         from(bucket: "{safe_bucket}")
             |> range(start: -30d)
             |> filter(fn: (r) => r["_measurement"] == "telemetry")
-            |> filter(fn: (r) => r["zone_id"] == "{safe_zone}")
+            |> filter(fn: (r) => r["zone_id"] == "{safe_zone}" or r["device_id"] == "{safe_zone}")
             |> pivot(rowKey:["_time"], columnKey: ["_field"], valueColumn: "_value")
+            |> group()
             |> sort(columns: ["_time"], desc: true)
             |> limit(n: {safe_limit})
         '''
@@ -137,14 +141,15 @@ class InfluxDBStorage(StorageBackend):
         safe_limit = max(1, int(limit))
         start_utc = start if start.tzinfo is not None else start.replace(tzinfo=timezone.utc)
         end_utc = end if end.tzinfo is not None else end.replace(tzinfo=timezone.utc)
-        start_iso = start_utc.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        end_iso = end_utc.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        start_iso = start_utc.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        end_iso = end_utc.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
         query = f'''
         from(bucket: "{safe_bucket}")
             |> range(start: {start_iso}, stop: {end_iso})
             |> filter(fn: (r) => r["_measurement"] == "telemetry")
-            |> filter(fn: (r) => r["zone_id"] == "{safe_zone}")
+            |> filter(fn: (r) => r["zone_id"] == "{safe_zone}" or r["device_id"] == "{safe_zone}")
             |> pivot(rowKey:["_time"], columnKey: ["_field"], valueColumn: "_value")
+            |> group()
             |> sort(columns: ["_time"], desc: false)
             |> limit(n: {safe_limit})
         '''
@@ -171,11 +176,16 @@ class InfluxDBStorage(StorageBackend):
 
     def count(self, zone_id: Optional[str] = None) -> int:
         safe_bucket = _escape_flux(self._bucket)
-        filter_zone = f'|> filter(fn: (r) => r["zone_id"] == "{_escape_flux(zone_id)}")' if zone_id else ""
+        safe_zone = _escape_flux(zone_id) if zone_id else ""
+        filter_zone = (
+            f'|> filter(fn: (r) => r["zone_id"] == "{safe_zone}" or r["device_id"] == "{safe_zone}")'
+            if zone_id else ""
+        )
         query = f'''
         from(bucket: "{safe_bucket}")
             |> range(start: -30d)
             |> filter(fn: (r) => r["_measurement"] == "telemetry")
+            |> filter(fn: (r) => r["_field"] == "sequence")
             {filter_zone}
             |> count()
         '''

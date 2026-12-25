@@ -122,15 +122,8 @@ class SQLiteStorage(StorageBackend):
         reconstruction_method TEXT,
         scenario_id TEXT,
         quality_flags TEXT DEFAULT '[]',
-        UNIQUE(device_id, sequence)
+        UNIQUE(device_id, sequence, event_timestamp)
     );
-    """
-
-    _CREATE_INDEX = """
-    CREATE INDEX IF NOT EXISTS idx_telemetry_zone_time
-        ON telemetry(zone_id, event_timestamp);
-    CREATE INDEX IF NOT EXISTS idx_telemetry_device_time
-        ON telemetry(device_id, event_timestamp);
     """
 
     def __init__(self, db_path: str, is_fallback: bool = False, secondary_storage: Optional[StorageBackend] = None):
@@ -141,6 +134,10 @@ class SQLiteStorage(StorageBackend):
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        # WAL lets the API read while ingestion writes; NORMAL is durable across process crashes.
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA synchronous=NORMAL")
+        self._conn.execute("PRAGMA busy_timeout=5000")
         self._conn.execute(self._CREATE_TABLE)
         self._migrate_telemetry_table()
         for idx in [
@@ -164,6 +161,35 @@ class SQLiteStorage(StorageBackend):
         for column, statement in migrations.items():
             if column not in columns:
                 self._conn.execute(statement)
+        self._widen_unique_key()
+
+    def _widen_unique_key(self):
+        """
+        Older databases key rows on (device_id, sequence). A node restarts its sequence at zero after
+        a reboot, so that key silently discarded every reading until the old maximum was passed.
+        """
+        for idx in self._conn.execute("PRAGMA index_list(telemetry)").fetchall():
+            if not idx["unique"]:
+                continue
+            safe_name = idx["name"].replace('"', '""')
+            cols = [r["name"] for r in self._conn.execute(f'PRAGMA index_info("{safe_name}")').fetchall()]
+            if cols != ["device_id", "sequence"]:
+                continue
+            old_cols = [r["name"] for r in self._conn.execute("PRAGMA table_info(telemetry)").fetchall()]
+            self._conn.commit()
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                self._conn.execute("ALTER TABLE telemetry RENAME TO telemetry_old_key")
+                self._conn.execute(self._CREATE_TABLE)
+                new_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(telemetry)").fetchall()}
+                shared = ", ".join(c for c in old_cols if c in new_cols)
+                # Column names come from this table's own schema, intersected with the one above.
+                self._conn.execute(
+                    f"INSERT INTO telemetry ({shared}) SELECT {shared} FROM telemetry_old_key"  # nosec B608
+                )
+                self._conn.execute("DROP TABLE telemetry_old_key")
+            logger.info("Migrated telemetry table to the (device, sequence, timestamp) key")
+            return
 
     @property
     def backend_type(self) -> str:
@@ -427,13 +453,15 @@ class MemoryStorage(StorageBackend):
 
     def __init__(self):
         self._records: list[IngestedTelemetry] = []
+        self._keys: set[tuple] = set()
         self._lock = threading.RLock()
 
     def store(self, record: IngestedTelemetry) -> bool:
         with self._lock:
-            for r in self._records:
-                if r.device_id == record.device_id and r.sequence == record.sequence:
-                    return False
+            key = (record.device_id, record.sequence, record.timestamp)
+            if key in self._keys:
+                return False
+            self._keys.add(key)
             self._records.append(record)
             return True
 
@@ -524,7 +552,12 @@ def create_storage(backend: Optional[str] = None) -> StorageBackend:
             return SQLiteStorage(config.SQLITE_DB_PATH, is_fallback=True)
         try:
             from backend.storage_influx import InfluxDBStorage
-            return InfluxDBStorage()
+            influx = InfluxDBStorage()
+            # The client connects lazily, so an unreachable server must be probed for explicitly.
+            if not influx.is_healthy():
+                influx.close()
+                raise ConnectionError(f"no healthy InfluxDB at {config.INFLUXDB_URL}")
+            return influx
         except ImportError:
             logger.warning("influxdb-client missing; using SQLite fallback")
             return SQLiteStorage(config.SQLITE_DB_PATH, is_fallback=True)
