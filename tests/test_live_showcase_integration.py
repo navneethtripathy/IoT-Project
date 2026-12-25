@@ -48,18 +48,13 @@ class TestLiveShowcaseIntegration:
             assert data["records_stored"] > 0
 
     def test_live_showcase_dashboard_html_rendering(self):
-        """Verifies Showcase Engineering Control Center HTML is served."""
+        """The operator console is served on its bookmarked path."""
         req = urllib.request.Request("http://127.0.0.1:8000/showcase")
         with urllib.request.urlopen(req, timeout=5) as resp:
             assert resp.status == 200
             html = resp.read().decode()
             assert "CivicTwin-R" in html
-            assert "System Topology" in html
-            assert "Dual-Node Telemetry" in html
-            assert "Digital Twin ODE" in html
-            assert "Missing-Data Reconstruction" in html
-            assert "Chennai Basin" in html
-            assert "Showcase Mode" in html or "Showcase Laboratory" in html
+            assert "/static/console/main.js" in html
 
     def test_live_mqtt_end_to_end_publish_ingest_persist(self):
         """Publishes real MQTT packet over TCP socket and confirms database persistence."""
@@ -97,11 +92,11 @@ class TestLiveShowcaseIntegration:
 
     def test_live_showcase_scenario_triggers(self):
         """Tests that showcase scenarios update system control parameters."""
-        req = urllib.request.Request("http://127.0.0.1:8000/api/showcase/scenario/rising_water", method="POST")
+        req = urllib.request.Request("http://127.0.0.1:8000/api/showcase/scenario/heavy_surge", method="POST")
         with urllib.request.urlopen(req, timeout=5) as resp:
             assert resp.status == 200
             data = json.loads(resp.read().decode())
-            assert data["scenario"] == "rising_water"
+            assert data["scenario"] == "heavy_surge"
             assert data["status"] == "activated"
 
     def test_live_node_red_reachability(self):

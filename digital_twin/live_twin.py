@@ -469,6 +469,7 @@ class TankTwin:
         base = {
             **geo.to_dict(),
             "drainage_k": round(self.model.drainage_k, 4),
+            "design_inflow_cm3_s": self.model.default_q_in,
             "sync_state": state.value,
             "sensor_fault": self.sensor_fault,
             "as_of": now.isoformat(),

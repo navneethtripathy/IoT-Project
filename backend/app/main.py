@@ -372,6 +372,16 @@ def get_experiment_results():
     return {"status": "available", "results": data}
 
 
+@app.get("/api/experiments/validation")
+def get_validation_results():
+    """Published benchmark tables: the noise-free estimator comparison and the live-twin validation."""
+    out = {}
+    for key, name in (("twin", "twin_validation.json"), ("estimators", "three_method_reconstruction.json")):
+        path = config.TABLES_DIR / name
+        out[key] = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    return out
+
+
 @app.get("/api/stats")
 def get_stats():
     return {
@@ -695,7 +705,7 @@ def compare_tank_prediction_vs_measured(
 # Showcase Control Center Endpoints & Web UI
 # -------------------------------------------------------------------------
 
-SHOWCASE_HTML_PATH = Path(__file__).resolve().parent / "templates" / "showcase.html"
+CONSOLE_HTML_PATH = Path(__file__).resolve().parent / "templates" / "console.html"
 URBAN_TWIN_HTML_PATH = Path(__file__).resolve().parent / "templates" / "urban_twin.html"
 
 
@@ -1610,8 +1620,6 @@ def get_urban_scenario_result(scenario_id: str):
 
 @app.get("/", response_class=HTMLResponse)
 @app.get("/showcase", response_class=HTMLResponse)
-def get_showcase_dashboard():
-    """Serves the Unified Showcase Engineering Control Center."""
-    if not SHOWCASE_HTML_PATH.exists():
-        raise HTTPException(404, "Showcase dashboard template not found")
-    return FileResponse(SHOWCASE_HTML_PATH)
+def get_console():
+    """Serves the operator console: live twin, scenarios, validation, Chennai data, flood model, system."""
+    return FileResponse(CONSOLE_HTML_PATH)
