@@ -546,7 +546,22 @@ def evaluate_telemetry_window(
     if len(series) < 3:
         return {"insufficient_records": True, "sample_count": len(series)}
 
-    # Identify discontinuities (dt gap > 30s or reset_level step jump > 6.0 cm off 1-step RK4 expectation)
+    # Identify discontinuities (dt gap > 30 s, or the level was reset).
+    # A reset is a shift that sensor noise plus an unmetered flow of twice the design inflow
+    # cannot explain, and that the following reading confirms. A lone spike therefore still counts
+    # as error instead of being excluded from the score.
+    noise_cm = 6.0 * math.sqrt(2.0) * tank.geometry.sensor_noise_std_cm
+    flow_cm_s = 2.0 * tank.default_q_in / tank.geometry.area_cm2
+
+    def _is_reset(i: int, dt: float, offset: float) -> bool:
+        if abs(offset) > 6.0:
+            return True
+        if abs(offset) <= noise_cm + flow_cm_s * dt or i + 1 >= len(series):
+            return False
+        before, here, after = (series[j]["level_cm"] for j in (i - 1, i, i + 1))
+        returns_from_spike = i >= 2 and abs(here - series[i - 2]["level_cm"]) < abs(here - before)
+        return not returns_from_spike and abs(after - here) < abs(after - before)
+
     step_sim = PhysicalTankModel(
         geometry=tank.geometry,
         drainage_k=tank.drainage_k,
@@ -571,8 +586,7 @@ def evaluate_telemetry_window(
         )
         step_sim.reset(initial_level_cm=prev_r["level_cm"])
         pred_next = step_sim.step_rk4(dt_sec=min(dt_i, 300.0), q_in=q_i, sub_step=True)
-        jump = abs(cur_r["level_cm"] - pred_next)
-        if dt_i > 30.0 or jump > 6.0:
+        if dt_i > 30.0 or _is_reset(idx, dt_i, cur_r["level_cm"] - pred_next):
             break_indices.append(idx)
         else:
             one_step_meas.append(cur_r["level_cm"])

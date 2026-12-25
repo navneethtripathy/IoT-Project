@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import threading
 import time
 from dataclasses import dataclass
 import hashlib
@@ -190,6 +191,7 @@ class SpatialExposureEngine:
         self._raw_waterways = waterways_geojson
 
         self._built = False
+        self._build_lock = threading.Lock()
         self._build_time_ms = 0.0
         self.buildings: List[IndexedAsset] = []
         self.buildings_raw_geojson: List[Dict[str, Any]] = []
@@ -227,6 +229,12 @@ class SpatialExposureEngine:
     def _ensure_built(self) -> None:
         if self._built:
             return
+        # API requests run in worker threads; two first requests must not both append the features.
+        with self._build_lock:
+            if not self._built:
+                self._build()
+
+    def _build(self) -> None:
         t0 = time.time()
 
         # Build exact UTM grid cell boxes ONCE
@@ -1005,11 +1013,15 @@ class SpatialExposureEngine:
 _DEFAULT_EXPOSURE_ENGINE: Optional[SpatialExposureEngine] = None
 
 
+_ENGINE_LOCK = threading.Lock()
+
+
 def get_exposure_engine() -> SpatialExposureEngine:
     """Return cached singleton SpatialExposureEngine initialized from Chennai UTM44N DEM."""
     global _DEFAULT_EXPOSURE_ENGINE
-    if _DEFAULT_EXPOSURE_ENGINE is None:
-        from digital_twin.terrain_hydrology import terrain_engine
+    with _ENGINE_LOCK:
+        if _DEFAULT_EXPOSURE_ENGINE is None:
+            from digital_twin.terrain_hydrology import terrain_engine
 
-        _DEFAULT_EXPOSURE_ENGINE = SpatialExposureEngine.from_terrain_engine(terrain_engine)
+            _DEFAULT_EXPOSURE_ENGINE = SpatialExposureEngine.from_terrain_engine(terrain_engine)
     return _DEFAULT_EXPOSURE_ENGINE

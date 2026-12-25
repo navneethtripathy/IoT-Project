@@ -17,6 +17,8 @@ Tests:
 from __future__ import annotations
 
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from pathlib import Path
@@ -139,6 +141,21 @@ class TestSyntheticSpatialExposure:
         assert exp_high["buildings"]["exposed_count"] == 0
         assert abs(exp_high["roads"]["exposed_length_km"] - 0.100) < 0.005
 
+    def test_simultaneous_first_requests_index_features_once(self, synthetic_engine, monkeypatch):
+        """Concurrent first requests used to append every feature once per request."""
+        engine, *_ = synthetic_engine if isinstance(synthetic_engine, tuple) else (synthetic_engine,)
+        original = engine._load_features
+
+        def slow_load(*args):
+            time.sleep(0.05)
+            return original(*args)
+
+        monkeypatch.setattr(engine, "_load_features", slow_load)
+        with ThreadPoolExecutor(4) as pool:
+            list(pool.map(lambda _: engine._ensure_built(), range(4)))
+        ids = [b.asset_id for b in engine.buildings]
+        assert ids and len(ids) == len(set(ids))
+
     def test_ward_coverage_vs_inundation_percentage(self, synthetic_engine):
         depth = np.array([[0.0, 0.25], [0.0, 0.25]], dtype=np.float64)
         nb = synthetic_engine.evaluate_neighbourhoods(depth, "test_1", "Synthetic", boundary_type="wards", threshold_m=0.15)
@@ -154,6 +171,20 @@ class TestSyntheticSpatialExposure:
 
 class TestTankMaeAuditAndCausalFix:
     """Verifies causal dt_i and piecewise Q_in fix eliminating transition jump MAE spikes."""
+
+    def test_small_reset_is_isolated_but_a_spike_is_scored(self):
+        geom = TankGeometry("t", "node_t", "T", diameter_cm=19.54, max_height_cm=50.0, sensor_mount_height_cm=75.0)
+        model = PhysicalTankModel(geom, drainage_k=4.5, initial_level_cm=20.0, default_q_in_cm3_s=20.0)
+        t0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        def rows(levels):
+            return [{"device_id": "node_t", "water_level_cm": v, "inflow_cm3_s": 20.0, "sensor_status": "valid",
+                     "event_timestamp": (t0 + timedelta(seconds=2 * i)).isoformat()} for i, v in enumerate(levels)]
+
+        reset = evaluate_telemetry_window(model, rows([20.0] * 10 + [16.0] * 10))
+        assert reset["discontinuities_isolated"] == 1 and len(reset["measured_levels_cm"]) == 10
+        spike = evaluate_telemetry_window(model, rows([20.0] * 10 + [16.0] + [20.0] * 9))
+        assert spike["discontinuities_isolated"] == 0 and spike["max_error_cm"] > 3.5
 
     def test_causal_segment_isolation_eliminates_reset_discontinuity_error(self):
         geom = TankGeometry("tank_01", "node_01", "Tank 1", diameter_cm=19.54, max_height_cm=50.0)

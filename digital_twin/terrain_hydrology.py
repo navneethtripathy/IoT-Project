@@ -31,6 +31,7 @@ import io
 import json
 import logging
 import math
+import threading
 import time
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -610,6 +611,7 @@ class ChennaiTerrainTwinEngine:
     def __init__(self, dem_npz_path: Path = DEM_NPZ_PATH):
         self._dem_path = dem_npz_path
         self._loaded = False
+        self._lock = threading.RLock()
         self._cache: Dict[str, Dict[str, Any]] = {}
         self._saved_scenarios_path = _PROJECT_ROOT / "data" / "geo" / "processed" / "saved_scenarios.json"
         self._tf_to_utm = Transformer.from_crs(WGS84_CRS, UTM44N_CRS, always_xy=True)
@@ -720,10 +722,14 @@ class ChennaiTerrainTwinEngine:
         if not self._loaded:
             raise RuntimeError("DEM terrain grid not loaded.")
         cfg.validate()
-        ckey = cfg.cache_key()
-        if ckey in self._cache:
+        # One solve at a time: a second request for the same scenario waits for the cached result.
+        with self._lock:
+            ckey = cfg.cache_key()
+            if ckey not in self._cache:
+                self._solve(cfg, ckey)
             return self._cache[ckey]
 
+    def _solve(self, cfg: HydroScenarioConfig, ckey: str) -> Dict[str, Any]:
         t0 = time.time()
 
         # Prepare rainfall schedule & step durations
@@ -1060,16 +1066,16 @@ class ChennaiTerrainTwinEngine:
         d = np.where(urban_or_wet, depth, 0.0)
         rgba = np.zeros((self.rows, self.cols, 4), dtype=np.uint8)
 
-        # Threshold masks matching scientific legend
+        # One hue, brighter with depth; keep in step with the legend in urban_twin.html
         m1 = (d >= 0.03) & (d < 0.15)
         m2 = (d >= 0.15) & (d < 0.30)
         m3 = (d >= 0.30) & (d < 0.60)
         m4 = d >= 0.60
 
-        rgba[m1] = [6, 182, 212, 130]     # Shallow cyan
-        rgba[m2] = [59, 130, 246, 165]    # Moderate blue
-        rgba[m3] = [245, 158, 11, 195]    # High amber
-        rgba[m4] = [239, 68, 68, 220]     # Severe red
+        rgba[m1] = [28, 87, 150, 170]
+        rgba[m2] = [51, 140, 237, 185]
+        rgba[m3] = [126, 182, 245, 205]
+        rgba[m4] = [214, 232, 252, 225]
 
         buf = io.BytesIO()
         Image.fromarray(rgba, mode="RGBA").save(buf, format="PNG")
