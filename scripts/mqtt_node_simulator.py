@@ -15,14 +15,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import math
-import random
+import os
 import signal
 import sqlite3
 import sys
 import threading
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 # Add project root to sys.path
@@ -32,8 +30,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import paho.mqtt.client as mqtt
 
 from backend import config
-from digital_twin.edge_warning import EdgeWarningEvaluator
-from digital_twin.tank_twin import PhysicalTankModel, TankGeometry
+from backend.node_simulator import SimulatedNode, create_nodes
 
 logging.basicConfig(
     level=logging.INFO,
@@ -63,124 +60,6 @@ def _initial_sequence_for_node(node_id: str) -> int:
         return base
 
 
-class SimulatedNode:
-    """Represents a simulated IoT node running tank physics and local edge logic."""
-
-    def __init__(
-        self,
-        node_id: str,
-        zone_id: str,
-        tank_model: PhysicalTankModel,
-        seed: int = 42,
-        speed_multiplier: float = 1.0,
-        initial_sequence: int = 0,
-    ):
-        self.node_id = node_id
-        self.zone_id = zone_id
-        self.tank = tank_model
-        self.rng = random.Random(seed + hash(node_id))
-        self.sequence = initial_sequence
-        self.is_paused = False
-        self.is_disconnected = False
-        self.sensor_fault = False
-        self.noise_stddev = 0.2
-        self.inflow_override: float | None = None
-        self.speed_multiplier = speed_multiplier
-
-        self.evaluator = EdgeWarningEvaluator(
-            warn_threshold_pct=config.WATER_LEVEL_WARN_PCT,
-            crit_threshold_pct=config.WATER_LEVEL_CRIT_PCT,
-            hysteresis_pct=config.WATER_LEVEL_HYSTERESIS_PCT,
-        )
-
-        self.last_status_time = 0.0
-        self.start_time = time.time()
-
-    def get_inflow(self, elapsed_sec: float) -> float:
-        if self.inflow_override is not None:
-            return max(0.0, self.inflow_override)
-        # Dynamic sinusoidal inflow mimicking changing urban runoff / pumping
-        base_q = self.tank.default_q_in
-        amplitude = base_q * 0.4
-        freq = 0.03 if self.node_id == "node_01" else 0.02
-        return max(2.0, base_q + amplitude * math.sin(freq * elapsed_sec))
-
-    def step(self, dt_sec: float) -> dict | None:
-        """Advances physics and generates a telemetry packet."""
-        if self.is_paused or self.is_disconnected:
-            return None
-
-        elapsed = time.time() - self.start_time
-        q_in = self.get_inflow(elapsed)
-
-        # RK4 physics step
-        scaled_dt = dt_sec * self.speed_multiplier
-        self.tank.step_rk4(dt_sec=scaled_dt, q_in=q_in)
-        true_level = self.tank.current_level_cm
-        max_h = self.tank.geometry.max_height_cm
-
-        self.sequence += 1
-
-        if self.sensor_fault:
-            status = "invalid"
-            dist_cm = None
-            measured_level = None
-            measured_pct = None
-            flags = ["sensor_echo_timeout", "fault_injected"]
-        else:
-            status = "valid"
-            noise = self.rng.gauss(0, self.noise_stddev)
-            noisy_level = max(0.0, min(max_h, true_level + noise))
-            dist_cm = round(max_h - noisy_level, 2)
-            measured_level = round(noisy_level, 2)
-            measured_pct = round((noisy_level / max_h) * 100.0, 2)
-            flags = []
-
-        # Local edge warning evaluation
-        alert_state, led_mode = self.evaluator.evaluate(
-            water_pct=measured_pct,
-            is_valid=(status == "valid"),
-        )
-
-        # Simulated rain sensor
-        rain_raw = int(2048 + 1024 * math.sin(0.01 * elapsed))
-        rain_pct = round((rain_raw / 4095.0) * 100.0, 2)
-
-        return {
-            "schema_version": "1.0",
-            "device_id": self.node_id,
-            "zone_id": self.zone_id,
-            "sequence": self.sequence,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "distance_cm": dist_cm,
-            "water_level_cm": measured_level,
-            "water_level_pct": measured_pct,
-            "rain_sensor_raw": rain_raw,
-            "rain_indicator_pct": rain_pct,
-            "sensor_status": status,
-            "source": "PYTHON_SIMULATED",
-            "quality_flags": flags,
-            "alert_state": alert_state.value,
-            "led_indicator": led_mode.value,
-            "inflow_cm3_s": round(q_in, 2),
-        }
-
-    def get_status_payload(self) -> dict:
-        """Returns node diagnostic health heartbeat."""
-        uptime = int(time.time() - self.start_time)
-        return {
-            "device_id": self.node_id,
-            "node_id": self.node_id,
-            "wifi": not self.is_disconnected,
-            "mqtt": True,
-            "uptime_sec": uptime,
-            "sequence": self.sequence,
-            "alert_state": self.evaluator.current_state.value,
-            "heap_free": 240128 + self.rng.randint(-1024, 1024),
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        }
-
-
 class MultiNodeMqttSimulator:
     """Manages dual simulated nodes and handles real MQTT publishing."""
 
@@ -198,42 +77,10 @@ class MultiNodeMqttSimulator:
         self.client: mqtt.Client | None = None
         self.connected = False
 
-        # Initialize Tank Models
-        geom1 = TankGeometry(
-            tank_id="tank_01",
-            node_id="node_01",
-            name="Tank 1 (Saidapet Prototype)",
-            diameter_cm=19.54,
-            max_height_cm=50.0,
-        )
-        geom2 = TankGeometry(
-            tank_id="tank_02",
-            node_id="node_02",
-            name="Tank 2 (Cooum Retention Prototype)",
-            diameter_cm=23.94,
-            max_height_cm=60.0,
-        )
-
-        tank1 = PhysicalTankModel(geometry=geom1, drainage_k=4.5, initial_level_cm=15.0, default_q_in_cm3_s=25.0)
-        tank2 = PhysicalTankModel(geometry=geom2, drainage_k=6.0, initial_level_cm=18.0, default_q_in_cm3_s=35.0)
-
-        self.nodes = {
-            "node_01": SimulatedNode(
-                "node_01",
-                "zone_01",
-                tank1,
-                seed=seed,
-                initial_sequence=_initial_sequence_for_node("node_01"),
-            ),
-            "node_02": SimulatedNode(
-                "node_02",
-                "zone_02",
-                tank2,
-                seed=seed + 100,
-                initial_sequence=_initial_sequence_for_node("node_02"),
-            ),
-        }
-
+        self.nodes = create_nodes(seed, _initial_sequence_for_node)
+        # Commands left over from an earlier run do not apply to this one.
+        self._control_seen = CONTROL_FILE.stat().st_mtime_ns if CONTROL_FILE.exists() else None
+        self._last_alert = dict.fromkeys(self.nodes, "normal")
         self._lock = threading.Lock()
         self.prefix = config.MQTT_TOPIC_PREFIX
 
@@ -241,13 +88,16 @@ class MultiNodeMqttSimulator:
         try:
             self.client = mqtt.Client(
                 mqtt.CallbackAPIVersion.VERSION2,
-                client_id="civictwin_multinode_sim",
+                client_id=f"civictwin_node_sim_{os.getpid()}",
             )
+            if config.MQTT_USERNAME:
+                self.client.username_pw_set(config.MQTT_USERNAME, config.MQTT_PASSWORD)
             self.client.on_connect = self._on_connect
             self.client.on_disconnect = self._on_disconnect
 
             logger.info("Connecting simulator to MQTT broker %s:%d...", self.broker_host, self.broker_port)
-            self.client.connect(self.broker_host, self.broker_port, keepalive=30)
+            # Asynchronous, so the simulator can start before the broker and still attach to it.
+            self.client.connect_async(self.broker_host, self.broker_port, keepalive=30)
             self.client.loop_start()
             return True
         except Exception as e:
@@ -267,39 +117,23 @@ class MultiNodeMqttSimulator:
 
     def read_control_file(self):
         """Reads interactive control instructions written by the showcase dashboard."""
-        if not CONTROL_FILE.exists():
+        try:
+            changed_at = CONTROL_FILE.stat().st_mtime_ns
+        except OSError:
             return
+        if changed_at == self._control_seen:
+            return
+        self._control_seen = changed_at
         try:
             with open(CONTROL_FILE, "r") as f:
                 data = json.load(f)
 
-            modified = False
             with self._lock:
                 for node_id, params in data.get("nodes", {}).items():
                     if node_id in self.nodes:
-                        node = self.nodes[node_id]
-                        if "paused" in params:
-                            node.is_paused = params["paused"]
-                        if "disconnected" in params:
-                            node.is_disconnected = params["disconnected"]
-                        if "sensor_fault" in params:
-                            node.sensor_fault = params["sensor_fault"]
-                        if "inflow_override" in params:
-                            node.inflow_override = params["inflow_override"]
-                        if "drainage_k_override" in params:
-                            node.tank.drainage_k = params["drainage_k_override"]
-                        if "reset_level" in params:
-                            node.tank.current_level_cm = params.pop("reset_level")
-                            modified = True
-
-            if modified:
-                try:
-                    with open(CONTROL_FILE, "w") as f_out:
-                        json.dump(data, f_out, indent=2)
-                except OSError as e:
-                    logger.debug("Control file write skipped: %s", e)
+                        self.nodes[node_id].apply_control(params)
         except Exception as e:
-            logger.debug("Control file read skipped: %s", e)
+            logger.warning("Control file ignored: %s", e)
 
     def start(self):
         self.running = True
@@ -320,37 +154,8 @@ class MultiNodeMqttSimulator:
 
                 with self._lock:
                     for _node_id, node in self.nodes.items():
-                        reading = node.step(dt)
-                        if reading and self.connected and self.client:
-                            payload = json.dumps(reading)
-                            # Dual-topic dispatch: to node and zone hierarchies
-                            t_node = f"{self.prefix}/nodes/{node.node_id}/telemetry"
-                            t_zone = f"{self.prefix}/zones/{node.zone_id}/telemetry"
-                            self.client.publish(t_node, payload, qos=1)
-                            self.client.publish(t_zone, payload, qos=1)
-
-                            logger.debug(
-                                "[TX] %s -> Level=%.1fcm (%.1f%%) Status=%s Alert=%s",
-                                node.node_id,
-                                reading["water_level_cm"] or 0.0,
-                                reading["water_level_pct"] or 0.0,
-                                reading["sensor_status"],
-                                reading["alert_state"],
-                            )
-
-                            # Publish alert event if threshold breached
-                            if reading["alert_state"] in ("warning", "critical"):
-                                alert_payload = json.dumps({
-                                    "device_id": node.node_id,
-                                    "node_id": node.node_id,
-                                    "zone_id": node.zone_id,
-                                    "alert_level": reading["alert_state"],
-                                    "water_pct": reading["water_level_pct"],
-                                    "threshold": 70.0 if reading["alert_state"] == "warning" else 85.0,
-                                    "timestamp": reading["timestamp"],
-                                })
-                                self.client.publish(f"{self.prefix}/nodes/{node.node_id}/alerts", alert_payload)
-                                self.client.publish(f"{self.prefix}/zones/{node.zone_id}/alerts", alert_payload)
+                        for reading in node.outbox(node.step(dt)):
+                            self._publish_reading(node, reading)
 
             # Node health heartbeats every 30 seconds
             if now - last_status >= 30.0:
@@ -364,6 +169,31 @@ class MultiNodeMqttSimulator:
                             self.client.publish(f"{self.prefix}/zones/{node.zone_id}/status", st_payload)
 
             time.sleep(0.5)
+
+    def _publish_reading(self, node: SimulatedNode, reading: dict) -> None:
+        if not self.client:
+            return
+        # QoS 1 messages queue inside paho while the broker is away and go out on reconnect.
+        payload = json.dumps(reading)
+        self.client.publish(f"{self.prefix}/nodes/{node.node_id}/telemetry", payload, qos=1)
+        self.client.publish(f"{self.prefix}/zones/{node.zone_id}/telemetry", payload, qos=1)
+
+        state = reading["alert_state"]
+        if state == self._last_alert[node.node_id]:
+            return
+        self._last_alert[node.node_id] = state
+        if state in ("warning", "critical"):
+            alert = json.dumps({
+                "device_id": node.node_id,
+                "node_id": node.node_id,
+                "zone_id": node.zone_id,
+                "alert_level": state,
+                "water_pct": reading["water_level_pct"],
+                "threshold": config.WATER_LEVEL_CRIT_PCT if state == "critical" else config.WATER_LEVEL_WARN_PCT,
+                "timestamp": reading["timestamp"],
+            })
+            self.client.publish(f"{self.prefix}/nodes/{node.node_id}/alerts", alert, qos=1)
+            self.client.publish(f"{self.prefix}/zones/{node.zone_id}/alerts", alert, qos=1)
 
     def stop(self):
         logger.info("Stopping two-node simulator...")

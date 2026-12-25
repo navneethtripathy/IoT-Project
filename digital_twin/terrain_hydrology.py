@@ -255,7 +255,7 @@ def load_michaung_storm_window(hours: int = 24) -> Tuple[List[float], List[str],
         "peak_hourly_mm": round(max(window_vals), 2) if window_vals else 0.0,
         "full_dataset_cumulative_mm": round(sum(vals), 2),
         "station_coordinates": [80.2707, 13.0827],
-        "provenance": "ERA5_IMD_Calibrated (observed historical rainfall)",
+        "provenance": "Open-Meteo archive, ERA5 reanalysis (historical, gridded; not a rain gauge)",
     }
     return window_vals, window_ts, meta
 
@@ -841,7 +841,7 @@ class ChennaiTerrainTwinEngine:
                     "cache_key": ckey,
                     "app_version": "1.0.0",
                     "solver_version": f"Landlab {getattr(landlab, '__version__', '2.x')} (de Almeida et al. 2012)",
-                    "dataset_version": "Copernicus-GLO30-150m + OSM-South-Chennai + TN-CFM-DSS-WFS + ERA5-IMD-Michaung",
+                    "dataset_version": "Copernicus-GLO30-150m + OSM-South-Chennai + TN-CFM-DSS-WFS + ERA5-Michaung",
                     "grid_shape": [self.rows, self.cols],
                     "dx_m": self.dx_m,
                     "crs": UTM44N_CRS,

@@ -57,6 +57,7 @@ ENABLE_INTERNAL_SIMULATOR: bool = os.getenv("ENABLE_INTERNAL_SIMULATOR", "false"
 
 # Node-RED
 NODERED_PORT: int = int(os.getenv("NODERED_PORT", "1880"))
+NODERED_URL: str = os.getenv("NODERED_URL", f"http://127.0.0.1:{NODERED_PORT}").rstrip("/")
 
 # Sensor Defaults
 SENSOR_MAX_DISTANCE_CM: float = 400.0

@@ -449,7 +449,7 @@ def generate_engineering_pdf_bytes(
         "<b>Data Provenance:</b> Terrain grid from Copernicus GLO-30 DEM (EPSG:4326 -> UTM 44N EPSG:32644, 150 m). "
         "Vectors from geofabrik OpenStreetMap PBF (18,198 footprints, 48,769 deduplicated roads, 1,229 bridges), "
         "official Tamil Nadu CFM-DSS WFS (200 GCC wards, 36 South Chennai watersheds, 465 waterways, 771 waterbodies, 56 stations), "
-        "WRD reservoirs, and ERA5/IMD Cyclone Michaung 2023 hourly rainfall records.",
+        "WRD reservoirs, and ERA5 reanalysis hourly rainfall for Cyclone Michaung 2023.",
         st_body,
     ))
     story.append(Paragraph(
