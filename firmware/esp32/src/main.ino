@@ -1,428 +1,266 @@
+// CivicTwin-R: ESP32 water-level node.
+//
+// Measures a tank with an ultrasonic probe, runs the local alarm, and publishes telemetry over MQTT.
+// Sensing and the alarm never wait for the network: readings taken while WiFi or the broker is away
+// are buffered with their own timestamps and sent, oldest first, when the link returns.
+
+#include <Arduino.h>
 #include <ArduinoJson.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <time.h>
 
-// ── Node Identity Selection ─────────────────────────────────────────
-// Set to 1 for Node 01 (Tank 1 / Adyar / Saidapet prototype)
-// Set to 2 for Node 02 (Tank 2 / Cooum / Retention prototype)
-#ifndef NODE_SELECT
-#define NODE_SELECT 1
-#endif
+#include "node_config.h"
+#include "node_logic.h"
 
-#if NODE_SELECT == 1
-const char *MQTT_CLIENT_ID = "civictwin_node_01";
-const char *DEVICE_ID = "node_01";
-#define NODE_ID "node_01"
-#define ZONE_ID "zone_01"
-const float CONTAINER_HEIGHT_CM = 50.0; // Laboratory Tank 1 depth
-#elif NODE_SELECT == 2
-const char *MQTT_CLIENT_ID = "civictwin_node_02";
-const char *DEVICE_ID = "node_02";
-#define NODE_ID "node_02"
-#define ZONE_ID "zone_02"
-const float CONTAINER_HEIGHT_CM = 60.0; // Laboratory Tank 2 depth
+#if __has_include("secrets.h")
+#include "secrets.h"
 #else
-const char *MQTT_CLIENT_ID = "civictwin_node_custom";
-const char *DEVICE_ID = "node_custom";
-#define NODE_ID "node_custom"
-#define ZONE_ID "zone_01"
-const float CONTAINER_HEIGHT_CM = 30.0;
+// Wokwi's open simulator network. A physical node needs secrets.h, see secrets.example.h.
+#define WIFI_SSID "Wokwi-GUEST"
+#define WIFI_PASSWORD ""
+#define MQTT_BROKER "host.wokwi.internal"
+#define MQTT_PORT 1883
+#define MQTT_USER ""
+#define MQTT_PASS ""
 #endif
 
-// Sensor Model Configuration:
-// Set to 1 for JSN-SR04T waterproof sensor (20cm blind zone)
-// Set to 0 for HC-SR04 laboratory prototype (2cm blind zone)
-#ifndef USE_JSN_SR04T
-#define USE_JSN_SR04T 1
-#endif
+using namespace civictwin;
 
-#if USE_JSN_SR04T
-const float SENSOR_MIN_CM = 20.0; // JSN-SR04T blind distance is ~20-25cm
-const char *SENSOR_TYPE_TAG = "JSN-SR04T-WATERPROOF";
-#else
-const float SENSOR_MIN_CM = 2.0; // HC-SR04 minimum distance
-const char *SENSOR_TYPE_TAG = "HC-SR04";
-#endif
+#define NODE_TOPIC(leaf) "civictwin/v1/nodes/" NODE_ID leaf
+#define ZONE_TOPIC(leaf) "civictwin/v1/zones/" ZONE_ID leaf
 
-// WiFi Configuration
-const char *WIFI_SSID = "Wokwi-GUEST";
-const char *WIFI_PASSWORD = "";
+// Delivered by the broker if this node vanishes without disconnecting.
+#define LAST_WILL "{\"device_id\":\"" NODE_ID "\",\"node_id\":\"" NODE_ID "\",\"wifi\":false,\"mqtt\":false}"
 
-// MQTT Broker Configuration
-const char *MQTT_BROKER = "localhost";
-const int MQTT_PORT = 1883;
-const char *MQTT_USER = "";
-const char *MQTT_PASS = "";
+constexpr time_t CLOCK_VALID_AFTER = 1700000000;  // any later epoch means NTP has answered
 
-// MQTT Topics — published to both zone and node hierarchies
-const char *TOPIC_ZONE_TELEMETRY = "civictwin/v1/zones/" ZONE_ID "/telemetry";
-const char *TOPIC_ZONE_STATUS = "civictwin/v1/zones/" ZONE_ID "/status";
-const char *TOPIC_ZONE_ALERTS = "civictwin/v1/zones/" ZONE_ID "/alerts";
-
-const char *TOPIC_NODE_TELEMETRY = "civictwin/v1/nodes/" NODE_ID "/telemetry";
-const char *TOPIC_NODE_STATUS = "civictwin/v1/nodes/" NODE_ID "/status";
-const char *TOPIC_NODE_ALERTS = "civictwin/v1/nodes/" NODE_ID "/alerts";
-
-#ifndef DATA_SOURCE
-#define DATA_SOURCE "FIELD_SENSOR"
-#endif
-
-// Sensor Geometry and Pins
-const int TRIG_PIN = 5;
-const int ECHO_PIN = 18;
-const int LED_PIN = 2;
-// Wokwi potentiometer stand-in for an analog rain sensor.
-const int RAIN_SENSOR_PIN = 36; // ESP32 VP / ADC1 input
-const int RAIN_ADC_MIN = 0;
-const int RAIN_ADC_MAX = 4095;
-// Note: CONTAINER_HEIGHT_CM and SENSOR_MIN_CM are configured per-node above.
-const float SENSOR_MAX_CM = 400.0;
-const float SPEED_OF_SOUND = 0.0343;
-
-// Intervals
-const unsigned long READ_INTERVAL_MS = 5000;
-const unsigned long RECONNECT_DELAY_MS = 5000;
-const unsigned long WIFI_TIMEOUT_MS = 10000;
-const unsigned long STATUS_INTERVAL_MS = 30000;
-
-// Thresholds and Hysteresis
-// Disclaimer: These are configurable prototype thresholds for laboratory
-// simulation and are NOT officially validated flood warning thresholds for
-// Chennai river basins.
-const float WARN_THRESHOLD_PCT = 70.0;
-const float CRIT_THRESHOLD_PCT = 85.0;
-const float HYSTERESIS_PCT = 3.0;
-const int FILTER_READINGS = 5;
+struct Reading {
+  uint32_t takenMs;
+  uint32_t sequence;
+  float distanceCm;
+  float levelCm;
+  float levelPct;
+  uint16_t rainRaw;
+  bool valid;
+  Alert alert;
+};
 
 WiFiClient wifiClient;
-PubSubClient mqttClient(wifiClient);
+PubSubClient mqtt(wifiClient);
+AlertMachine alarmState(WARN_THRESHOLD_PCT, CRIT_THRESHOLD_PCT, HYSTERESIS_PCT, MAX_CONSECUTIVE_FAULTS);
+RingBuffer<Reading, READING_BUFFER_SIZE> outbox;
 
-unsigned long lastReadTime = 0;
-unsigned long lastStatusTime = 0;
-unsigned long sequence = 0;
-bool mqttConnected = false;
-String currentAlert = "normal";
-float lastValidLevel = -1.0;
-int failedReadings = 0;
-const int MAX_FAILED = 5;
+uint32_t sequenceNo = 0;
+uint32_t lastReadMs = 0;
+uint32_t lastStatusMs = 0;
+uint32_t lastWifiTryMs = 0;
+uint32_t lastMqttTryMs = 0;
+Alert lastPublishedAlert = Alert::Normal;
 
-int readRainSensorRaw() {
-  int raw = analogRead(RAIN_SENSOR_PIN);
-  return constrain(raw, RAIN_ADC_MIN, RAIN_ADC_MAX);
-}
+// ── Sensing ─────────────────────────────────────────────────────────
 
-float rainIndicatorPct(int raw) {
-  return (static_cast<float>(raw - RAIN_ADC_MIN) /
-          static_cast<float>(RAIN_ADC_MAX - RAIN_ADC_MIN)) *
-         100.0;
-}
+void serviceLed() { digitalWrite(LED_PIN, ledOn(alarmState.state(), millis()) ? HIGH : LOW); }
 
-float readDistanceCm() {
+float pingCm() {
   digitalWrite(TRIG_PIN, LOW);
   delayMicroseconds(2);
   digitalWrite(TRIG_PIN, HIGH);
   delayMicroseconds(10);
   digitalWrite(TRIG_PIN, LOW);
-
-  long duration = pulseIn(ECHO_PIN, HIGH, 25000);
-  if (duration == 0) {
-    return -1.0;
-  }
-  return (duration * SPEED_OF_SOUND) / 2.0;
+  return echoToDistanceCm(pulseIn(ECHO_PIN, HIGH, ECHO_TIMEOUT_US), AIR_TEMPERATURE_C);
 }
 
-float getMedianDistance() {
-  float readings[FILTER_READINGS];
-  int validCount = 0;
-
+float medianDistanceCm() {
+  float samples[FILTER_READINGS];
+  int n = 0;
   for (int i = 0; i < FILTER_READINGS; i++) {
-    float d = readDistanceCm();
-    if (d > 0) {
-      readings[validCount++] = d;
-    }
-    delay(30);
+    float d = pingCm();
+    if (d > 0) samples[n++] = d;
+    serviceLed();
+    delay(PING_SPACING_MS);
   }
-
-  if (validCount == 0) {
-    return -1.0;
-  }
-
-  for (int i = 1; i < validCount; i++) {
-    float key = readings[i];
-    int j = i - 1;
-    while (j >= 0 && readings[j] > key) {
-      readings[j + 1] = readings[j];
-      j--;
-    }
-    readings[j + 1] = key;
-  }
-
-  return readings[validCount / 2];
+  // One or two stray echoes out of five are not a measurement.
+  return n * 2 > FILTER_READINGS ? medianOf(samples, n) : -1.0f;
 }
 
-void connectWiFi() {
-  if (WiFi.status() == WL_CONNECTED)
-    return;
+void takeReading() {
+  Reading r{};
+  r.takenMs = millis();
+  r.sequence = ++sequenceNo;
+  r.distanceCm = medianDistanceCm();
+  Level level = levelFromDistance(r.distanceCm, MOUNT_HEIGHT_CM, CONTAINER_HEIGHT_CM, SENSOR_MIN_CM, SENSOR_MAX_CM);
+  r.valid = level.valid;
+  r.levelCm = level.cm;
+  r.levelPct = level.pct;
+  r.rainRaw = constrain(analogRead(RAIN_SENSOR_PIN), 0, RAIN_ADC_MAX);
+  r.alert = alarmState.update(level.valid, level.pct);
+  outbox.push(r);
 
-  Serial.printf("[WiFi] Connecting to %s...\n", WIFI_SSID);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-  unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < WIFI_TIMEOUT_MS) {
-    delay(250);
-    Serial.print(".");
-  }
-
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("\n[WiFi] Connected: %s\n",
-                  WiFi.localIP().toString().c_str());
-    configTime(0, 0, "pool.ntp.org");
+  if (r.valid) {
+    Serial.printf("[READ] seq=%u distance=%.1f cm level=%.1f cm (%.1f%%) %s\n", r.sequence, r.distanceCm,
+                  r.levelCm, r.levelPct, alertName(r.alert));
   } else {
-    Serial.println("\n[WiFi] Connection timeout; will retry");
+    Serial.printf("[READ] seq=%u no usable echo (%d in a row)\n", r.sequence, alarmState.consecutiveFaults());
   }
 }
 
-void connectMQTT() {
-  if (mqttClient.connected()) {
-    mqttConnected = true;
-    return;
-  }
+// ── Time ────────────────────────────────────────────────────────────
 
-  Serial.printf("[MQTT] Connecting to %s:%d...\n", MQTT_BROKER, MQTT_PORT);
+bool clockIsSet() { return time(nullptr) > CLOCK_VALID_AFTER; }
 
-  bool connected;
-  if (strlen(MQTT_USER) > 0) {
-    connected = mqttClient.connect(MQTT_CLIENT_ID, MQTT_USER, MQTT_PASS);
-  } else {
-    connected = mqttClient.connect(MQTT_CLIENT_ID);
-  }
-
-  if (connected) {
-    mqttConnected = true;
-    Serial.println("[MQTT] Connected");
-  } else {
-    mqttConnected = false;
-    Serial.printf("[MQTT] Connect failed (rc=%d)\n", mqttClient.state());
-  }
+void formatUtc(int64_t epoch, char *out, size_t len) {
+  time_t t = static_cast<time_t>(epoch);
+  struct tm tm;
+  gmtime_r(&t, &tm);
+  strftime(out, len, "%Y-%m-%dT%H:%M:%SZ", &tm);
 }
 
-String getISO8601Timestamp() {
-  time_t now;
-  time(&now);
-  struct tm timeinfo;
-  gmtime_r(&now, &timeinfo);
-  char buf[30];
-  strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &timeinfo);
-  return String(buf);
+// ── Publishing ──────────────────────────────────────────────────────
+
+// PubSubClient publishes at QoS 0, so success means "handed to the TCP connection".
+bool publishBoth(const char *nodeTopic, const char *zoneTopic, const JsonDocument &doc) {
+  char payload[640];
+  size_t n = serializeJson(doc, payload, sizeof(payload));
+  if (n == 0 || n >= sizeof(payload)) return false;
+  if (!mqtt.publish(nodeTopic, payload)) return false;
+  mqtt.publish(zoneTopic, payload);  // the backend drops the copy
+  return true;
 }
 
-void publishTelemetry(float distance, float waterLevel, float waterPct,
-                      const char *sensorStatus) {
-  sequence++;
-  int rainRaw = readRainSensorRaw();
-  float rainPct = rainIndicatorPct(rainRaw);
+void addIdentity(JsonDocument &doc) {
+  doc["device_id"] = NODE_ID;
+  doc["node_id"] = NODE_ID;
+  doc["zone_id"] = ZONE_ID;
+}
+
+bool publishReading(const Reading &r) {
+  char stamp[32];
+  formatUtc(readingEpoch(time(nullptr), millis(), r.takenMs), stamp, sizeof(stamp));
 
   JsonDocument doc;
   doc["schema_version"] = "1.0";
-  doc["device_id"] = DEVICE_ID;
-  doc["zone_id"] = ZONE_ID;
-  doc["sequence"] = sequence;
-  doc["timestamp"] = getISO8601Timestamp();
-
-  if (strcmp(sensorStatus, "valid") == 0) {
-    doc["distance_cm"] = round(distance * 100) / 100.0;
-    doc["water_level_cm"] = round(waterLevel * 100) / 100.0;
-    doc["water_level_pct"] = round(waterPct * 100) / 100.0;
+  addIdentity(doc);
+  doc["sequence"] = r.sequence;
+  doc["timestamp"] = stamp;
+  if (r.valid) {
+    doc["distance_cm"] = serialized(String(r.distanceCm, 2));
+    doc["water_level_cm"] = serialized(String(r.levelCm, 2));
+    doc["water_level_pct"] = serialized(String(r.levelPct, 2));
   } else {
-    // Do not fabricate zero readings for sensor failures or timeouts
     doc["distance_cm"] = nullptr;
     doc["water_level_cm"] = nullptr;
     doc["water_level_pct"] = nullptr;
   }
-  doc["sensor_status"] = sensorStatus;
+  doc["rain_sensor_raw"] = r.rainRaw;
+  doc["rain_indicator_pct"] = serialized(String(100.0f * r.rainRaw / RAIN_ADC_MAX, 2));
+  doc["sensor_status"] = r.valid ? "valid" : "invalid";
   doc["source"] = DATA_SOURCE;
-  doc["rain_sensor_raw"] = rainRaw;
-  doc["rain_indicator_pct"] = round(rainPct * 100) / 100.0;
-  JsonArray qualityFlags = doc["quality_flags"].to<JsonArray>();
-  qualityFlags.add("rain_indicator_uncalibrated");
+  JsonArray flags = doc["quality_flags"].to<JsonArray>();
+  if (!r.valid) flags.add("sensor_no_echo_or_out_of_range");
+  if (!publishBoth(NODE_TOPIC("/telemetry"), ZONE_TOPIC("/telemetry"), doc)) return false;
 
-  char payload[512];
-  serializeJson(doc, payload, sizeof(payload));
-
-  if (mqttConnected && mqttClient.connected()) {
-    bool sentZone = mqttClient.publish(TOPIC_ZONE_TELEMETRY, payload);
-    bool sentNode = mqttClient.publish(TOPIC_NODE_TELEMETRY, payload);
-    if (sentZone || sentNode) {
-      Serial.printf(
-          "[TX] seq=%lu level=%.1fcm (%.1f%%) rain=%.1f%% status=%s\n",
-          sequence, waterLevel, waterPct, rainPct, sensorStatus);
-    } else {
-      Serial.println("[TX] Publish failed");
+  if (r.alert != lastPublishedAlert) {
+    lastPublishedAlert = r.alert;
+    if (r.alert == Alert::Warning || r.alert == Alert::Critical) {
+      JsonDocument alert;
+      addIdentity(alert);
+      alert["alert_level"] = alertName(r.alert);
+      alert["water_pct"] = serialized(String(r.levelPct, 2));
+      alert["threshold"] = r.alert == Alert::Critical ? CRIT_THRESHOLD_PCT : WARN_THRESHOLD_PCT;
+      alert["timestamp"] = stamp;
+      publishBoth(NODE_TOPIC("/alerts"), ZONE_TOPIC("/alerts"), alert);
     }
-  } else {
-    Serial.printf(
-        "[OFFLINE] seq=%lu level=%.1fcm (%.1f%%) rain=%.1f%% status=%s\n",
-        sequence, waterLevel, waterPct, rainPct, sensorStatus);
+  }
+  return true;
+}
+
+void flushOutbox() {
+  // Without a clock the backend would have to guess when a reading was taken. Wait for NTP for a
+  // while, then send anyway: the backend recognises a 1970 stamp and uses the arrival time.
+  if (outbox.empty() || !mqtt.connected()) return;
+  if (!clockIsSet() && !elapsed(millis(), outbox.front().takenMs, CLOCK_GRACE_MS)) return;
+  for (int i = 0; i < 10 && !outbox.empty(); i++) {  // small batches keep the alarm responsive
+    if (!publishReading(outbox.front())) return;
+    outbox.pop();
+    mqtt.loop();
   }
 }
 
-void publishAlert(const char *level, float waterPct) {
+void publishStatus() {
   JsonDocument doc;
-  doc["zone_id"] = ZONE_ID;
-  doc["node_id"] = NODE_ID;
-  doc["device_id"] = DEVICE_ID;
-  doc["alert_level"] = level;
-  doc["water_pct"] = waterPct;
-  doc["threshold"] = (strcmp(level, "critical") == 0) ? CRIT_THRESHOLD_PCT
-                                                      : WARN_THRESHOLD_PCT;
-  doc["timestamp"] = getISO8601Timestamp();
-
-  char payload[256];
-  serializeJson(doc, payload, sizeof(payload));
-
-  if (mqttConnected && mqttClient.connected()) {
-    mqttClient.publish(TOPIC_ZONE_ALERTS, payload);
-    mqttClient.publish(TOPIC_NODE_ALERTS, payload);
+  addIdentity(doc);
+  doc["wifi"] = WiFi.status() == WL_CONNECTED;
+  doc["mqtt"] = true;
+  doc["uptime_sec"] = millis() / 1000;
+  doc["sequence"] = sequenceNo;
+  doc["alert_state"] = alertName(alarmState.state());
+  doc["heap_free"] = ESP.getFreeHeap();
+  doc["rssi_dbm"] = WiFi.RSSI();
+  doc["buffered"] = outbox.size();
+  doc["dropped"] = outbox.dropped();
+  doc["sensor"] = SENSOR_TYPE_TAG;
+  if (clockIsSet()) {
+    char stamp[32];
+    formatUtc(time(nullptr), stamp, sizeof(stamp));
+    doc["timestamp"] = stamp;
   }
-  Serial.printf("[ALERT] %s: water level at %.1f%%\n", level, waterPct);
+  publishBoth(NODE_TOPIC("/status"), ZONE_TOPIC("/status"), doc);
 }
 
-void updateLedIndicator(unsigned long now) {
-  if (currentAlert == "critical") {
-    // Critical alert: solid steady illumination
-    digitalWrite(LED_PIN, HIGH);
-  } else if (currentAlert == "warning") {
-    // Warning alert: 1 Hz blinking (500ms ON, 500ms OFF) to distinguish from
-    // critical
-    digitalWrite(LED_PIN, (now / 500) % 2 == 0 ? HIGH : LOW);
-  } else {
-    // Normal state: LED OFF
-    digitalWrite(LED_PIN, LOW);
-  }
-}
+// ── Connectivity ────────────────────────────────────────────────────
 
-void evaluateThreshold(float waterPct) {
-  String newAlert = "normal";
-
-  if (waterPct >= CRIT_THRESHOLD_PCT) {
-    newAlert = "critical";
-  } else if (currentAlert == "critical" &&
-             waterPct >= (CRIT_THRESHOLD_PCT - HYSTERESIS_PCT)) {
-    // Retain critical state within the critical hysteresis band
-    newAlert = "critical";
-  } else if (waterPct >= WARN_THRESHOLD_PCT) {
-    newAlert = "warning";
-  } else if (currentAlert == "warning" &&
-             waterPct >= (WARN_THRESHOLD_PCT - HYSTERESIS_PCT)) {
-    // Retain warning state within the warning hysteresis band
-    newAlert = "warning";
-  } else {
-    newAlert = "normal";
+void serviceNetwork() {
+  uint32_t now = millis();
+  if (WiFi.status() != WL_CONNECTED) {
+    if (elapsed(now, lastWifiTryMs, WIFI_RETRY_MS)) {
+      lastWifiTryMs = now;
+      Serial.println("[WIFI] connecting");
+      WiFi.disconnect();
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);  // returns at once; checked on later passes
+    }
+    return;
   }
-
-  if (newAlert != currentAlert) {
-    currentAlert = newAlert;
-    publishAlert(currentAlert.c_str(), waterPct);
+  if (!mqtt.connected() && elapsed(now, lastMqttTryMs, MQTT_RETRY_MS)) {
+    lastMqttTryMs = now;
+    bool ok = mqtt.connect("civictwin_" NODE_ID, strlen(MQTT_USER) ? MQTT_USER : nullptr,
+                           strlen(MQTT_PASS) ? MQTT_PASS : nullptr, NODE_TOPIC("/status"), 1, false, LAST_WILL);
+    Serial.printf("[MQTT] %s (state %d, %u buffered)\n", ok ? "connected" : "connection failed", mqtt.state(),
+                  static_cast<unsigned>(outbox.size()));
+    if (ok) publishStatus();
   }
+  mqtt.loop();
 }
 
 void setup() {
   Serial.begin(115200);
-  Serial.printf("CivicTwin-R %s - Water Level Monitor\n", DEVICE_ID);
-
+  Serial.printf("CivicTwin-R %s, probe %s at %.0f cm\n", NODE_ID, SENSOR_TYPE_TAG, MOUNT_HEIGHT_CM);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
   pinMode(LED_PIN, OUTPUT);
-  digitalWrite(LED_PIN, LOW);
 
-  connectWiFi();
-
-  mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
-  mqttClient.setBufferSize(512);
-  connectMQTT();
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  lastWifiTryMs = millis();
+  lastMqttTryMs = millis() - MQTT_RETRY_MS;
+  configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+  mqtt.setServer(MQTT_BROKER, MQTT_PORT);
+  mqtt.setBufferSize(768);
+  mqtt.setSocketTimeout(3);  // a dead broker may stall the loop for at most this many seconds
+  lastReadMs = millis() - READ_INTERVAL_MS;
 }
 
 void loop() {
-  unsigned long now = millis();
-  updateLedIndicator(now);
-
-  if (WiFi.status() != WL_CONNECTED) {
-    connectWiFi();
+  if (elapsed(millis(), lastReadMs, READ_INTERVAL_MS)) {
+    lastReadMs = millis();
+    takeReading();
   }
-  if (!mqttClient.connected()) {
-    mqttConnected = false;
-    if (now - lastReadTime > RECONNECT_DELAY_MS) {
-      connectMQTT();
-    }
+  serviceLed();
+  serviceNetwork();
+  flushOutbox();
+  if (mqtt.connected() && elapsed(millis(), lastStatusMs, STATUS_INTERVAL_MS)) {
+    lastStatusMs = millis();
+    publishStatus();
   }
-  mqttClient.loop();
-
-  if (now - lastReadTime >= READ_INTERVAL_MS) {
-    lastReadTime = now;
-
-    float distance = getMedianDistance();
-
-    // Safe handling of invalid echo readings, timeouts, and out-of-range bounds
-    if (distance < 0 || distance < SENSOR_MIN_CM || distance > SENSOR_MAX_CM) {
-      failedReadings++;
-
-      if (failedReadings >= MAX_FAILED) {
-        // Reject invalid measurement: do NOT publish dummy 0.0 water level
-        publishTelemetry(-1.0, -1.0, -1.0, "invalid");
-        Serial.printf(
-            "[SENSOR] %d consecutive failures (out of range/timeout)\n",
-            failedReadings);
-      } else if (lastValidLevel >= 0) {
-        float pct = (lastValidLevel / CONTAINER_HEIGHT_CM) * 100.0;
-        evaluateThreshold(pct);
-      }
-    } else {
-      failedReadings = 0;
-
-      // Water depth (cm) = container reference height (cm) - measured distance
-      // (cm)
-      float waterLevel = CONTAINER_HEIGHT_CM - distance;
-      if (waterLevel < 0.0)
-        waterLevel = 0.0;
-      if (waterLevel > CONTAINER_HEIGHT_CM)
-        waterLevel = CONTAINER_HEIGHT_CM;
-
-      // Water level (%) = 100 * water depth / container reference height
-      float waterPct = (waterLevel / CONTAINER_HEIGHT_CM) * 100.0;
-      if (waterPct < 0.0)
-        waterPct = 0.0;
-      if (waterPct > 100.0)
-        waterPct = 100.0;
-      lastValidLevel = waterLevel;
-
-      publishTelemetry(distance, waterLevel, waterPct, "valid");
-      evaluateThreshold(waterPct);
-    }
-  }
-
-  if (now - lastStatusTime >= STATUS_INTERVAL_MS) {
-    lastStatusTime = now;
-
-    JsonDocument doc;
-    doc["device_id"] = DEVICE_ID;
-    doc["node_id"] = NODE_ID;
-    doc["wifi"] = WiFi.status() == WL_CONNECTED;
-    doc["mqtt"] = mqttConnected;
-    doc["uptime_sec"] = millis() / 1000;
-    doc["sequence"] = sequence;
-    doc["alert_state"] = currentAlert;
-    doc["heap_free"] = ESP.getFreeHeap();
-
-    char payload[256];
-    serializeJson(doc, payload, sizeof(payload));
-
-    if (mqttConnected && mqttClient.connected()) {
-      mqttClient.publish(TOPIC_ZONE_STATUS, payload);
-      mqttClient.publish(TOPIC_NODE_STATUS, payload);
-    }
-    Serial.printf("[STATUS] uptime=%lus seq=%lu alert=%s heap=%u\n",
-                  millis() / 1000, sequence, currentAlert.c_str(),
-                  ESP.getFreeHeap());
-  }
+  delay(5);
 }
