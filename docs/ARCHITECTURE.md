@@ -86,4 +86,4 @@ Prefix: `civictwin/v1/`. The simulator publishes at QoS 1. The ESP32 publishes a
 
 The interface is plain ES modules in `backend/app/static/console/` with one file per view. It loads nothing from other hosts and polls the API; no build step.
 
-The twin saves its state, so an API restart resumes from the last estimate and treats the downtime as a gap.
+On start the twin replays the last hour of stored readings, so a short API restart resumes where it left off and the downtime becomes a gap. After longer than an hour it starts again from the first new reading.

@@ -8,6 +8,7 @@ Contributions that improve numerical accuracy, geospatial reproducibility, secur
 git clone https://github.com/navneethtripathy/IoT-Project.git
 cd IoT-Project
 ./scripts/setup.sh
+source .venv/bin/activate
 ```
 
 Ensure all services remain bound to `127.0.0.1` when testing locally and never commit `.env`, `.db*`, runtime logs (`.run/`), or personal filesystem paths.

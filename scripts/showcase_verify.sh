@@ -15,6 +15,11 @@ if [ -f ".env" ]; then
     set +a
 fi
 
+if [ -z "${VIRTUAL_ENV:-}" ] && [ -f .venv/bin/activate ]; then
+    # shellcheck disable=SC1091
+    source .venv/bin/activate
+fi
+
 API_HOST="${API_HOST:-127.0.0.1}"
 API_PORT="${API_PORT:-8000}"
 MQTT_PORT="${MQTT_BROKER_PORT:-1883}"

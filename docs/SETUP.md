@@ -15,7 +15,7 @@ cd IoT-Project
 ./scripts/setup.sh
 ```
 
-`setup.sh` installs the package, creates `.env` from `.env.example` with random local credentials, and prepares InfluxDB if it is installed. `.env` is ignored by git.
+`setup.sh` creates a virtual environment in `.venv` (or uses the active one), installs the package, creates `.env` from `.env.example` with random local credentials, and prepares InfluxDB if it is installed. `.env` is ignored by git. The start script finds `.venv` by itself; run `source .venv/bin/activate` before using `python`, `pytest` or `make` directly.
 
 For the Node-RED dashboard outside Docker:
 
@@ -46,6 +46,8 @@ Settings come from the environment or `.env`; `backend/config.py` holds the defa
 | Variable | Default | |
 | :--- | :--- | :--- |
 | `API_HOST`, `API_PORT` | `127.0.0.1`, `8000` | API address |
+| `ALLOWED_HOSTS` | `backend` | Extra host names the API may be opened under; `localhost` and IP addresses always work |
+| `CORS_ORIGINS` | ports 8000 and 1880 on this computer | Other origins whose pages may change things |
 | `MQTT_BROKER_HOST`, `MQTT_BROKER_PORT` | `localhost`, `1883` | Broker |
 | `MQTT_USERNAME`, `MQTT_PASSWORD` | empty | Broker login |
 | `SQLITE_DB_PATH` | `data/civictwin.db` | Main database |
@@ -68,7 +70,7 @@ mosquitto_passwd mqtt/passwords node_02
 mosquitto -c mqtt/mosquitto_lan.conf
 ```
 
-Put the backend login in `.env` and each node's login in its `secrets.h`. A node can only publish under its own name. Traffic is not encrypted, so keep the bench on a private network. Wiring, flashing and the bring-up checklist are in [firmware/esp32/README.md](../firmware/esp32/README.md).
+Put the backend login in `.env` and each node's login in its `secrets.h`. A node can only publish under its own name: the broker limits its topics, and the API refuses a message whose content names a different node or zone than its topic. Traffic is not encrypted, so keep the bench on a private network. Wiring, flashing and the bring-up checklist are in [firmware/esp32/README.md](../firmware/esp32/README.md).
 
 ## 6. Tests
 
