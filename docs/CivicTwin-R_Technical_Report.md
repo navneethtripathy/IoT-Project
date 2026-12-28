@@ -11,7 +11,7 @@
 
 ---
 
-> **Status note, added after submission.** This report describes the software as it stood in October 2026 and is otherwise unchanged. Since then: a live twin (extended Kalman filter) was added and is evaluated in [METHODOLOGY.md](METHODOLOGY.md); the interface was rebuilt; the probe mounting height became part of the level calculation, `level = mounting height − distance`, because the formula in section 5.6 only holds for a probe at the rim, where its blind zone hides the alarm levels; and the test counts in section 9 are out of date. Two points in section 6 need care: the three parameter-mismatch rows come from a single seed (101), and since the *over*-estimated coefficient scored best there, they do not support the claim that calibration was the main source of error. The unmodelled inflow was. The hardware roadmap in section 11 has not been confirmed as carried out.
+> **Status note, added after submission.** This report describes the software as it stood in October 2026 and is otherwise unchanged. Since then: a live twin (extended Kalman filter) was added and is evaluated in [METHODOLOGY.md](METHODOLOGY.md); the interface was rebuilt; the brokers no longer offer the WebSocket port 9001 shown in the architecture diagram; the probe mounting height became part of the level calculation, `level = mounting height − distance`, because the formula in section 5.6 only holds for a probe at the rim, where its blind zone hides the alarm levels; and the test counts in section 9 are out of date. Two points in section 6 need care: the three parameter-mismatch rows come from a single seed (101), and since the *over*-estimated coefficient scored best there, they do not support the claim that calibration was the main source of error. The unmodelled inflow was. The hardware roadmap in section 11 has not been confirmed as carried out.
 
 ## 1. Project Overview & Executive Summary
 
@@ -30,7 +30,7 @@ graph TD
     end
 
     subgraph Transport_Layer ["Transport Layer (MQTT Broker)"]
-        ESP1 -->|"civictwin/v1/nodes/node_01/telemetry<br/>civictwin/v1/nodes/node_01/status"| BROKER["Eclipse Mosquitto Broker<br/>Port 1883"]
+        ESP1 -->|"civictwin/v1/nodes/node_01/telemetry<br/>civictwin/v1/nodes/node_01/status"| BROKER["Eclipse Mosquitto Broker<br/>Port 1883 TCP / 9001 WS"]
         ESP2 -->|"civictwin/v1/nodes/node_02/telemetry<br/>civictwin/v1/nodes/node_02/status"| BROKER
     end
 

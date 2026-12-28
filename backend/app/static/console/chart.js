@@ -14,6 +14,9 @@ function ticks(min, max, count) {
   return out;
 }
 
+// Decimals needed to write every tick exactly, so that 0.5 and 1 do not both read "1".
+const decimals = (values) => Math.max(0, ...values.map((v) => (String(+v.toFixed(4)).split('.')[1] || '').length));
+
 function path(points, x, y) {
   let d = '';
   let pen = false;
@@ -93,10 +96,11 @@ export class Chart {
     const X = (v) => M.left + ((v - x.min) / (x.max - x.min || 1)) * (w - M.left - M.right);
     const Y = (v) => h - M.bottom - ((v - y.min) / (y.max - y.min || 1)) * (h - M.top - M.bottom);
     Object.assign(this, { X, Y, w });
-    const fx = x.format || ((v) => num(v, 0));
     const yt = ticks(y.min, y.max, Math.max(3, Math.round(h / 60)));
-    const yd = Math.max(0, ...yt.map((v) => (String(+v.toFixed(4)).split('.')[1] || '').length));
+    const yd = decimals(yt);
     const xt = x.ticks || ticks(x.min, x.max, Math.max(2, Math.floor(w / 110)));
+    const xd = decimals(xt);
+    const fx = x.format || ((v) => num(v, xd));
     const clip = (v) => Math.min(Math.max(v, x.min), x.max);
     let s = `<svg height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">`;
     for (const r of regions) {
