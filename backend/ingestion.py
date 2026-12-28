@@ -37,6 +37,11 @@ MAX_CLOCK_LEAD = timedelta(minutes=2)
 LEVEL_TOLERANCE_CM = 2.0       # noise and mounting error allowed beyond the physical tank
 MAX_LEVEL_RATE_CM_S = 2.0      # about 600 cm^3/s into the smaller tank, far above the bench pump
 MIN_RATE_ANOMALY_CM = 4.0
+MAX_INFLOW_CM3_S = 1000.0      # 60 L/min; a bench pump delivers well under a tenth of this
+MAX_PCT_MISMATCH = 5.0         # percentage points between a node's own percentage and its level
+
+MAX_PAYLOAD_BYTES = 16 * 1024  # a reading is under 1 KB
+MAX_LOGGED_CHARS = 2000
 
 
 class IngestionService:
@@ -46,6 +51,8 @@ class IngestionService:
         """tank_geometries maps node_id to TankGeometry and enables physical plausibility checks."""
         self._storage = storage
         self._geometries = tank_geometries or {}
+        self._zone_of_node = {node: g.zone_id for node, g in self._geometries.items()}
+        self._node_of_zone = {zone: node for node, zone in self._zone_of_node.items()}
         self._last_sequence: dict[str, int] = {}
         self._recent_keys: dict[str, deque] = {}
         self._last_levels: dict[str, tuple[datetime, float]] = {}
@@ -62,6 +69,7 @@ class IngestionService:
             "messages_received": 0,
             "messages_valid": 0,
             "messages_invalid": 0,
+            "messages_misattributed": 0,
             "messages_duplicate": 0,
             "messages_stale": 0,
             "messages_anomalous": 0,
@@ -102,25 +110,55 @@ class IngestionService:
     def add_callback(self, cb: Callable):
         self._callbacks.append(cb)
 
+    def _parse(self, topic: str, payload: bytes, kind: str) -> Optional[dict]:
+        """Logs a raw message and decodes it. Returns None for anything that is not a JSON object."""
+        with self._lock:
+            self._recent_mqtt_messages.append({
+                "topic": topic,
+                "payload": payload[:MAX_LOGGED_CHARS].decode("utf-8", errors="replace"),
+                "size_bytes": len(payload),
+                "type": kind,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            })
+        if len(payload) > MAX_PAYLOAD_BYTES:
+            logger.warning("Dropped %d byte payload on %s", len(payload), topic)
+            return None
+        try:
+            data = json.loads(payload)
+        except (ValueError, RecursionError) as e:  # deep nesting overflows the parser's stack
+            logger.warning("Malformed JSON payload on %s: %s", topic, e)
+            return None
+        return data if isinstance(data, dict) else None
+
+    def _is_misattributed(self, topic: str, data: dict) -> bool:
+        """
+        The broker's access list limits which topics a node may write to, so the topic is the part of a
+        message that can be trusted. A payload naming another node or zone is refused.
+        """
+        prefix = f"{config.MQTT_TOPIC_PREFIX}/"
+        parts = topic[len(prefix):].split("/") if topic.startswith(prefix) else []
+        if len(parts) != 3 or parts[0] not in ("nodes", "zones"):
+            return False
+        hierarchy, name, _ = parts
+        device, zone = data.get("device_id"), data.get("zone_id")
+        if hierarchy == "zones":
+            zone = name if zone is None else zone
+        wrong = (
+            (device if hierarchy == "nodes" else zone) != name
+            or (zone is not None and self._zone_of_node.get(str(device), zone) != zone)
+            or (zone is not None and self._node_of_zone.get(str(zone), device) != device)
+        )
+        if wrong:
+            logger.warning("Refused message on %s claiming to be %r in %r", topic, device, zone)
+            with self._lock:
+                self._stats["messages_misattributed"] += 1
+        return wrong
+
     def process_raw(self, topic: str, payload: bytes) -> Optional[IngestedTelemetry]:
         with self._lock:
             self._stats["messages_received"] += 1
-            try:
-                p_text = payload.decode("utf-8")
-            except Exception:
-                p_text = str(payload)
-            self._recent_mqtt_messages.append({
-                "topic": topic,
-                "payload": p_text,
-                "size_bytes": len(payload),
-                "type": "telemetry",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
-
-        try:
-            data = json.loads(payload)
-        except (json.JSONDecodeError, UnicodeDecodeError) as e:
-            logger.warning("Malformed JSON payload on %s: %s", topic, e)
+        data = self._parse(topic, payload, "telemetry")
+        if data is None or self._is_misattributed(topic, data):
             with self._lock:
                 self._stats["messages_invalid"] += 1
             return None
@@ -166,6 +204,7 @@ class IngestionService:
                 quality_flags.extend(anomalies)
             if "out_of_range" in anomalies:
                 msg.sensor_status = SensorStatus.INVALID
+        quality_flags.extend(self._reconcile(msg))
         if msg.sensor_status == SensorStatus.INVALID:
             quality_flags.append("invalid_reading")
 
@@ -250,6 +289,31 @@ class IngestionService:
                 if abs(level - previous[1]) > max(MIN_RATE_ANOMALY_CM, MAX_LEVEL_RATE_CM_S * dt):
                     flags.append("rate_anomaly")
             self._last_levels[msg.device_id] = (msg.timestamp, level)
+        return flags
+
+    def _reconcile(self, msg: TelemetryMessage) -> list[str]:
+        """
+        Alarms read the percentage and the twin reads the level, so both must describe the same water.
+        For a known tank the level is authoritative and fills in or replaces the percentage.
+        """
+        flags = []
+        if msg.inflow_cm3_s is not None and not 0.0 <= msg.inflow_cm3_s <= MAX_INFLOW_CM3_S:
+            msg.inflow_cm3_s = None
+            flags.append("inflow_out_of_range")
+        geometry = self._geometries.get(msg.device_id)
+        if geometry is None or msg.sensor_status not in USABLE_STATUSES:
+            return flags
+        height = geometry.max_height_cm
+        if msg.water_level_cm is None:
+            if msg.water_level_pct is not None:
+                msg.water_level_cm = round(msg.water_level_pct / 100.0 * height, 3)
+            return flags
+        pct = min(max(msg.water_level_cm / height * 100.0, 0.0), 100.0)
+        if msg.water_level_pct is None:
+            msg.water_level_pct = round(pct, 2)
+        elif abs(msg.water_level_pct - pct) > MAX_PCT_MISMATCH:
+            msg.water_level_pct = round(pct, 2)
+            flags.append("pct_mismatch")
         return flags
 
     def _is_newest(self, record: IngestedTelemetry) -> bool:
@@ -356,19 +420,10 @@ class IngestionService:
         """Processes node health heartbeat payloads from ESP32 or simulated nodes."""
         with self._lock:
             self._stats["status_messages_received"] += 1
-            try:
-                p_text = payload.decode("utf-8")
-            except Exception:
-                p_text = str(payload)
-            self._recent_mqtt_messages.append({
-                "topic": topic,
-                "payload": p_text,
-                "size_bytes": len(payload),
-                "type": "status",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
+        data = self._parse(topic, payload, "status")
+        if data is None or self._is_misattributed(topic, data):
+            return None
         try:
-            data = json.loads(payload)
             msg = NodeStatusPayload(**data)
         except Exception as e:
             logger.warning("Invalid node status payload on %s: %s", topic, e)
@@ -393,19 +448,10 @@ class IngestionService:
         """Processes edge-warning alert events published directly by nodes."""
         with self._lock:
             self._stats["edge_alerts_received"] += 1
-            try:
-                p_text = payload.decode("utf-8")
-            except Exception:
-                p_text = str(payload)
-            self._recent_mqtt_messages.append({
-                "topic": topic,
-                "payload": p_text,
-                "size_bytes": len(payload),
-                "type": "alert",
-                "timestamp": datetime.now(timezone.utc).isoformat(),
-            })
+        data = self._parse(topic, payload, "alert")
+        if data is None or self._is_misattributed(topic, data):
+            return None
         try:
-            data = json.loads(payload)
             msg = NodeAlertPayload(**data)
         except Exception as e:
             logger.warning("Invalid edge alert payload on %s: %s", topic, e)
@@ -469,7 +515,9 @@ class IngestionService:
                 except ValueError:
                     sensor_st = SensorStatus.VALID
 
-                if sensor_st == SensorStatus.INVALID:
+                silent_sec = (now - datetime.fromisoformat(last_attempt_str)).total_seconds() if last_attempt_str else 0.0
+                # "Invalid" describes a node that is still talking; one that has gone silent is offline.
+                if sensor_st == SensorStatus.INVALID and silent_sec <= config.OFFLINE_TIMEOUT_SEC:
                     freshness = FreshnessState.INVALID
                     conn = "error"
                 elif self._announced_offline(status.get("device_id", entity_id), last_attempt_str):
@@ -556,7 +604,7 @@ class IngestionService:
             "zones_tracked": len(self._zone_status),
             "nodes_tracked": len(self._node_status),
             "diagnostics_tracked": len(self._node_diagnostics),
-            "active_alerts": sum(1 for a in self._alerts if not a.acknowledged),
+            "active_alerts": sum(1 for s in self._zone_alert_states.values() if s != AlertLevel.NORMAL),
         }
 
 
@@ -631,10 +679,14 @@ class MQTTIngestionClient:
 
     def _on_message(self, client, userdata, msg):
         topic = msg.topic
-        if topic.endswith("/status"):
-            self._ingestion.process_status(topic, msg.payload)
-        elif topic.endswith("/alerts"):
-            self._ingestion.process_alert(topic, msg.payload)
-        else:
-            self._ingestion.process_raw(topic, msg.payload)
+        # An exception here would end paho's network thread and stop all ingestion without a sign.
+        try:
+            if topic.endswith("/status"):
+                self._ingestion.process_status(topic, msg.payload)
+            elif topic.endswith("/alerts"):
+                self._ingestion.process_alert(topic, msg.payload)
+            else:
+                self._ingestion.process_raw(topic, msg.payload)
+        except Exception:
+            logger.exception("Failed to process message on %s", topic)
 

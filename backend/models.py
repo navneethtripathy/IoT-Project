@@ -113,7 +113,7 @@ class TelemetryMessage(BaseModel):
     schema_version: str = "1.0"
     device_id: str = Field(..., min_length=1, max_length=64)
     zone_id: str = Field(..., min_length=1, max_length=64)
-    sequence: int = Field(..., ge=0)
+    sequence: int = Field(..., ge=0, le=2**63 - 1)  # SQLite integers are 64-bit
     timestamp: datetime
     distance_cm: Optional[float] = None
     water_level_cm: Optional[float] = None
@@ -258,6 +258,8 @@ class ExperimentSummary(BaseModel):
 class NodeStatusPayload(BaseModel):
     """Health/diagnostic heartbeat emitted by ESP32 or simulated sensor node."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
+
     device_id: str
     wifi: bool = True
     mqtt: bool = True
@@ -276,6 +278,8 @@ class NodeStatusPayload(BaseModel):
 
 class NodeAlertPayload(BaseModel):
     """Local edge-warning alert event emitted by ESP32 or simulated node."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     device_id: str
     node_id: Optional[str] = None

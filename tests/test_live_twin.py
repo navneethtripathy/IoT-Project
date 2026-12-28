@@ -5,16 +5,20 @@ Reference solutions are analytical wherever one exists. Synthetic tanks used to 
 integrated here with a fine explicit scheme, independently of the RK4 code under test.
 """
 
+import json
 import math
 import random
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.app.main import app
-from backend.ingestion import IngestionService
+from backend.app.request_guard import is_allowed_host
+from backend.ingestion import IngestionService, MQTTIngestionClient
 from backend.models import FreshnessState, SensorStatus
 from backend.node_simulator import create_nodes
 from backend.storage import MemoryStorage, SQLiteStorage
@@ -195,6 +199,22 @@ class TestFaultsAndRecovery:
         assert new_twin().forecast(60, at(0))["available"] is False
 
 
+    def test_overflowing_tank_is_not_diagnosed_as_faulty(self):
+        for seed in range(6):
+            twin, rng = new_twin(), random.Random(seed)
+            for i in range(400):  # 45 cm3/s settles above the 50 cm rim, so the tank stays full
+                twin.update(at(5 * i), 50.0 + rng.gauss(0, 0.3), 45.0, "OBSERVED")
+                assert twin.diagnosis()["code"] in ("consistent", "no_data")
+
+    def test_month_long_gap_is_quick(self):
+        twin = new_twin()
+        twin.update(at(0), 20.0, 25.0, "OBSERVED")
+        started = time.perf_counter()
+        twin.update(at(30 * 86400), 31.0, 25.0, "OBSERVED")
+        assert time.perf_counter() - started < 1.5
+        assert twin.level == pytest.approx((25 / 4.5) ** 2, abs=0.3)
+
+
 class TestForecast:
     def test_forecast_reaches_equilibrium_and_orders_thresholds(self):
         twin = new_twin()
@@ -337,6 +357,69 @@ class TestIngestionReliability:
         svc.process_status("s", b'{"device_id":"node_01","wifi":false,"mqtt":false}')
         assert svc.get_node_freshness("node_01").freshness_state is FreshnessState.OFFLINE
 
+    @pytest.mark.parametrize("topic, claims", [
+        ("nodes/node_02", {}),                          # another node's topic
+        ("nodes/node_01", {"zone_id": "zone_02"}),      # own topic, another node's zone
+        ("zones/zone_02", {}),
+        ("zones/zone_02", {"zone_id": "zone_02"}),      # node_01 reporting for node_02's zone
+        ("nodes/intruder", {"device_id": "intruder"}),  # unknown node claiming a known zone
+    ])
+    def test_payload_cannot_claim_another_identity(self, svc, topic, claims):
+        for kind, handler in (("telemetry", svc.process_raw), ("alerts", svc.process_alert)):
+            body = json.dumps({**reading(1, 0), "alert_level": "critical", **claims}).encode()
+            assert handler(f"civictwin/v1/{topic}/{kind}", body) is None
+        assert svc.stats["messages_misattributed"] == 2
+        assert svc.alerts == [] and svc._storage.count() == 0
+
+    def test_own_topics_are_accepted(self, svc):
+        body = json.dumps(reading(1, 0)).encode()
+        assert svc.process_raw("civictwin/v1/nodes/node_01/telemetry", body) is not None
+        body = json.dumps(reading(2, 5)).encode()
+        assert svc.process_raw("civictwin/v1/zones/zone_01/telemetry", body) is not None
+        assert svc.process_status("civictwin/v1/zones/zone_01/status", b'{"device_id":"node_01"}')
+        assert svc.process_status("civictwin/v1/zones/zone_02/status", b'{"device_id":"node_01"}') is None
+
+    @pytest.mark.parametrize("payload", [
+        b"[" * 200_000, b'{"sequence":' + b"9" * 5000 + b"}", b"[1]", b"null", b"\xff", b"{" + b" " * 20_000 + b"}",
+        json.dumps(reading(10**30, 0)).encode(),
+    ])
+    def test_hostile_payload_is_counted_and_survived(self, svc, payload):
+        assert svc.process_raw("civictwin/v1/nodes/node_01/telemetry", payload) is None
+        assert svc.stats["messages_invalid"] == 1
+        assert len(svc.get_recent_mqtt_messages()[0]["payload"]) <= 2000
+
+    def test_an_error_does_not_end_the_mqtt_thread(self, svc, monkeypatch):
+        monkeypatch.setattr(svc, "process_raw", lambda *_: 1 / 0)
+        MQTTIngestionClient(svc)._on_message(None, None, SimpleNamespace(topic="a/telemetry", payload=b""))
+
+    def test_non_finite_alert_is_refused(self, svc):
+        assert svc.process_alert("x", b'{"device_id":"node_01","water_pct":1e999}') is None
+
+    def test_level_and_percentage_describe_the_same_water(self, svc):
+        r = svc.process_message(reading(1, 0, 10.0, water_level_pct=95.0))
+        assert r.water_level_pct == 20.0 and "pct_mismatch" in r.quality_flags
+        assert svc.alerts == []
+
+    def test_level_without_percentage_still_alarms(self, svc):
+        svc.process_message(reading(1, 0, 46.0, water_level_pct=None))
+        assert svc.alerts[-1].alert_level.value == "critical"
+        assert svc.get_health()["active_alerts"] == 1
+        svc.process_message(reading(2, 60, 10.0))
+        assert svc.get_health()["active_alerts"] == 0
+
+    @pytest.mark.parametrize("inflow", [-5.0, 1e9, 1e308])
+    def test_impossible_inflow_is_dropped_but_the_level_is_kept(self, svc, inflow):
+        r = svc.process_message(reading(1, 0, inflow_cm3_s=inflow))
+        assert r.inflow_cm3_s is None and r.water_level_cm == 15.0
+        assert "inflow_out_of_range" in r.quality_flags
+
+    def test_node_that_dies_after_a_bad_reading_goes_offline(self, svc):
+        now = datetime.now(timezone.utc)
+        svc.process_message(reading(1, 0, timestamp=now.isoformat(), sensor_status="invalid"))
+        state = lambda later: svc.get_node_freshness("node_01", as_of=now + timedelta(seconds=later)).freshness_state  # noqa: E731
+        assert state(5) is FreshnessState.INVALID
+        assert state(600) is FreshnessState.OFFLINE
+
     def test_old_database_is_migrated_with_its_rows(self, tmp_path):
         path = str(tmp_path / "old.db")
         SQLiteStorage(path).close()
@@ -403,6 +486,25 @@ class TestServiceAndApi:
             for r in node.outbox(node.step(5.0, now=at(5 * i))):
                 twin.update(datetime.fromisoformat(r["timestamp"]), r["water_level_cm"], r["inflow_cm3_s"], "OBSERVED")
         assert not twin.gaps and twin.counters["assimilated"] == 60
+
+    def test_other_sites_cannot_change_or_read_anything(self):
+        url = "/api/showcase/node/node_09/pause"  # unknown node: 404 once past the guard
+        with TestClient(app) as c:
+            assert c.post(url).status_code == 404
+            assert c.post(url, headers={"Origin": "http://testserver"}).status_code == 404
+            assert c.post(url, headers={"Origin": "http://localhost:1880"}).status_code == 404
+            for h in ({"Origin": "https://evil.example"}, {"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}):
+                assert c.post(url, headers=h).status_code == 403, h
+            assert c.get("/health", headers={"Host": "rebind.example:8000"}).status_code == 403
+        for host in ("localhost:8000", "127.0.0.1:8000", "[::1]:8000", "192.168.1.20", "backend:8000"):
+            assert is_allowed_host(host, {"backend"}), host
+        for host in ("", "evil.example", "127.0.0.1.evil.example", "localhost.evil.example"):
+            assert not is_allowed_host(host, {"backend"}), host
+
+    def test_non_finite_request_is_refused_not_an_error(self):
+        with TestClient(app, raise_server_exceptions=False) as c:
+            r = c.post("/api/twin/scenario", content=b'{"duration_sec":NaN}', headers={"Content-Type": "application/json"})
+            assert r.status_code == 422 and r.json()["detail"][0]["loc"]
 
     def test_endpoints(self):
         with TestClient(app) as c:
