@@ -28,6 +28,7 @@ from backend import config
 from backend.models import AlertLevel
 from backend.storage import create_storage, StorageBackend
 from backend.ingestion import IngestionService, MQTTIngestionClient
+from backend.app.request_guard import RequestGuard
 from backend.app.bench_routes import router as bench_router
 from backend.app.twin_routes import router as twin_router
 from backend.node_simulator import InternalNodeSimulator
@@ -130,6 +131,10 @@ app.add_middleware(
     allow_origins=config.CORS_ORIGINS,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Accept"],
+)
+
+app.add_middleware(
+    RequestGuard, allowed_hosts=config.ALLOWED_HOSTS, trusted_origins=config.CORS_ORIGINS
 )
 
 app.include_router(twin_router)

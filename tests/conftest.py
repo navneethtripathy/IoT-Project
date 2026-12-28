@@ -6,6 +6,8 @@ from pathlib import Path
 
 # Landlab and NumPy oversubscribe cores when suites run side by side; one thread each is faster.
 os.environ.setdefault("OMP_NUM_THREADS", "1")
+# Starlette's TestClient calls the app as "testserver".
+os.environ["ALLOWED_HOSTS"] = "backend,testserver"
 
 # Tests must never write to the developer's database or talk to whatever broker happens to be running.
 _tmp = Path(tempfile.mkdtemp(prefix="civictwin-tests-"))

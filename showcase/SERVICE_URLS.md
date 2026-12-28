@@ -9,6 +9,6 @@
 | Service status | <http://127.0.0.1:8000/api/services/status> | |
 | Node-RED | <http://127.0.0.1:1880/ui/> | Editor at `/` |
 | InfluxDB | <http://127.0.0.1:8086/> | Login in `.env` |
-| Mosquitto | `mqtt://127.0.0.1:1883` | WebSocket on 9001 |
+| Mosquitto | `mqtt://127.0.0.1:1883` | Loopback only, no login |
 
 Logs and process ids of services started by `showcase_start.sh` are in `.run/`. MQTT topics are listed in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).

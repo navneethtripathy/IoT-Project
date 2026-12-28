@@ -30,7 +30,7 @@ graph TD
     end
 
     subgraph Transport_Layer ["Transport Layer (MQTT Broker)"]
-        ESP1 -->|"civictwin/v1/nodes/node_01/telemetry<br/>civictwin/v1/nodes/node_01/status"| BROKER["Eclipse Mosquitto Broker<br/>Port 1883 TCP / 9001 WS"]
+        ESP1 -->|"civictwin/v1/nodes/node_01/telemetry<br/>civictwin/v1/nodes/node_01/status"| BROKER["Eclipse Mosquitto Broker<br/>Port 1883"]
         ESP2 -->|"civictwin/v1/nodes/node_02/telemetry<br/>civictwin/v1/nodes/node_02/status"| BROKER
     end
 

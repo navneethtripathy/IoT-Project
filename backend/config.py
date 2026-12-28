@@ -49,6 +49,9 @@ CORS_ORIGINS: list[str] = [
     if origin.strip()
 ]
 
+# Names the API answers to besides localhost and plain IP addresses; "backend" is the Docker service.
+ALLOWED_HOSTS: list[str] = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "backend").split(",") if h.strip()]
+
 # Digital Twin
 TWIN_TIME_STEP_SEC: float = float(os.getenv("TWIN_TIME_STEP_SEC", "5"))
 TWIN_DEFAULT_SCENARIO: str = os.getenv("TWIN_DEFAULT_SCENARIO", "normal")
