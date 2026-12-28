@@ -656,6 +656,8 @@ class ChennaiTerrainTwinEngine:
 
     def _lonlat_to_rowcol(self, lon: float, lat: float) -> Tuple[int, int]:
         x, y = self._tf_to_utm.transform(lon, lat)
+        if not (math.isfinite(x) and math.isfinite(y)):  # too far from UTM zone 44N to project
+            return -1, -1
         col = int(math.floor((x - self.x_min) / self.dx_m))
         row = int(math.floor((self.y_max - y) / self.dx_m))
         return row, col
@@ -1441,7 +1443,9 @@ class ChennaiTerrainTwinEngine:
         clean = "".join(c.lower() if c.isalnum() else "_" for c in name).strip("_")
         while "__" in clean:
             clean = clean.replace("__", "_")
-        return clean or "scenario"
+        clean = clean or "scenario"
+        # A preset is always looked up first, so a saved scenario must not share its id.
+        return f"saved_{clean}" if clean in PREDEFINED_SCENARIOS else clean
 
     def save_scenario_config(self, name: str, cfg: HydroScenarioConfig) -> Dict[str, Any]:
         saved = self.list_saved_scenarios()

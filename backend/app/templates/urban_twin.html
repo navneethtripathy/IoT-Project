@@ -727,6 +727,7 @@
     let map = null;
     let activeScenarioData = null;
     let activeScenarioId = 'heavy_rainfall';
+    let simTurn = 0;  // only the latest run may draw its result
     let is3DPitch = true;
     let terrainExaggeration = 3.0;
     let floodDepthMode = 'final';
@@ -1120,6 +1121,7 @@
 
     async function applyPresetScenario(presetId) {
       clearActivePopup();
+      const mine = ++simTurn;
       activeScenarioId = presetId;
       document.getElementById('preset-select').value = presetId;
       document.getElementById('btn-run-sim').innerText = 'Computing Landlab 2D...';
@@ -1132,6 +1134,7 @@
           body: JSON.stringify({ scenario_id: presetId })
         });
         const data = await res.json();
+        if (mine !== simTurn) return;
         if (!res.ok) {
           showSimError(data.detail || `Scenario execution failed (HTTP ${res.status})`);
           return;
@@ -1139,21 +1142,21 @@
         updateSlidersFromConfig(data.scenario);
         renderScenarioResult(data);
       } catch (_) {
-        showSimError('Backend unavailable while executing scenario.');
+        if (mine === simTurn) showSimError('Backend unavailable while executing scenario.');
       } finally {
-        document.getElementById('btn-run-sim').innerText = 'Run model';
+        if (mine === simTurn) document.getElementById('btn-run-sim').innerText = 'Run model';
       }
     }
 
     async function runCustomScenario() {
       clearActivePopup();
+      const mine = ++simTurn;
       document.getElementById('btn-run-sim').innerText = 'Computing Landlab 2D...';
       document.getElementById('param-dirty-note').classList.add('hidden');
       showSimError('');
       try {
-        activeScenarioId = 'custom_' + Date.now();
         const payload = {
-          scenario_id: activeScenarioId,
+          scenario_id: 'custom_' + Date.now(),
           scenario_name: 'Custom Terrain Simulation',
           rainfall_intensity_mm_hr: parseFloat(document.getElementById('num-rain').value),
           duration_hours: parseFloat(document.getElementById('num-dur').value),
@@ -1185,15 +1188,17 @@
           body: JSON.stringify(payload)
         });
         const data = await res.json();
+        if (mine !== simTurn) return;
         if (!res.ok) {
           showSimError(data.detail || `Invalid scenario parameters (HTTP ${res.status})`);
           return;
         }
+        activeScenarioId = payload.scenario_id;
         renderScenarioResult(data);
       } catch (_) {
-        showSimError('Backend unavailable while running custom scenario.');
+        if (mine === simTurn) showSimError('Backend unavailable while running custom scenario.');
       } finally {
-        document.getElementById('btn-run-sim').innerText = 'Run model';
+        if (mine === simTurn) document.getElementById('btn-run-sim').innerText = 'Run model';
       }
     }
 

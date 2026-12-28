@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
@@ -17,9 +18,10 @@ from pathlib import Path
 from typing import Optional
 
 import requests
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel, Field
@@ -136,6 +138,13 @@ app.add_middleware(
 app.add_middleware(
     RequestGuard, allowed_hosts=config.ALLOWED_HOSTS, trusted_origins=config.CORS_ORIGINS
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid_request(_request: Request, exc: RequestValidationError):
+    # FastAPI's own handler echoes the input back and fails with a 500 when that contains NaN.
+    return JSONResponse({"detail": [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]}, 422)
+
 
 app.include_router(twin_router)
 app.include_router(bench_router)
@@ -901,6 +910,7 @@ def get_urban_twin_page():
 
 _GEO_PROCESSED_DIR = config.GEO_PROCESSED_DIR
 _ACTIVE_SCENARIO_RESULT: dict = {}
+MAX_ACTIVE_RESULTS = 24
 _SEARCH_INDEX_CACHE: Optional[list] = None
 
 
@@ -1172,6 +1182,25 @@ def _safe_filename_slug(value: str) -> str:
     return clean[:64] or "scenario"
 
 
+def _number(payload: dict, key: str, default: float) -> float:
+    try:
+        value = float(payload.get(key, default))
+    except (TypeError, ValueError, OverflowError):
+        value = math.nan
+    if not math.isfinite(value):
+        raise HTTPException(422, f"{key} must be a finite number")
+    return value
+
+
+def _remember_result(scenario_id: str, result: dict) -> None:
+    """Each result holds full depth grids, so only the most recent ones are kept."""
+    _ACTIVE_SCENARIO_RESULT.pop(scenario_id, None)
+    _ACTIVE_SCENARIO_RESULT[scenario_id] = result
+    while len(_ACTIVE_SCENARIO_RESULT) > MAX_ACTIVE_RESULTS:
+        oldest = next(k for k in _ACTIVE_SCENARIO_RESULT if k != "last")
+        del _ACTIVE_SCENARIO_RESULT[oldest]
+
+
 def _resolve_urban_scenario_result(scenario_id: str) -> dict:
     from digital_twin.terrain_hydrology import (
         HydroScenarioConfig,
@@ -1181,18 +1210,15 @@ def _resolve_urban_scenario_result(scenario_id: str) -> dict:
     )
 
     nid = normalize_scenario_id(scenario_id)
-    if nid in _ACTIVE_SCENARIO_RESULT:
-        return _ACTIVE_SCENARIO_RESULT[nid]
+    # Presets and saved scenarios are looked up by definition; the engine caches by parameters, so a
+    # scenario saved again under the same name is not answered with its old result.
     if nid in PREDEFINED_SCENARIOS:
-        res = terrain_engine.run_scenario(PREDEFINED_SCENARIOS[nid])
-        _ACTIVE_SCENARIO_RESULT[nid] = res
-        return res
+        return terrain_engine.run_scenario(PREDEFINED_SCENARIOS[nid])
     for saved in terrain_engine.list_saved_scenarios():
         if saved.get("id") == nid or saved.get("saved_name") == scenario_id:
-            cfg = HydroScenarioConfig(**saved["config"])
-            res = terrain_engine.run_scenario(cfg)
-            _ACTIVE_SCENARIO_RESULT[nid] = res
-            return res
+            return terrain_engine.run_scenario(HydroScenarioConfig(**saved["config"]))
+    if nid in _ACTIVE_SCENARIO_RESULT:
+        return _ACTIVE_SCENARIO_RESULT[nid]
     raise HTTPException(404, f"Scenario '{scenario_id}' not found")
 
 
@@ -1235,7 +1261,7 @@ def search_urban_features(q: str = Query(..., min_length=1, max_length=80), limi
 
 
 @app.get("/api/urban/point")
-def inspect_urban_point(lon: float = Query(...), lat: float = Query(...), scenario_id: Optional[str] = Query(None)):
+def inspect_urban_point(lon: float = Query(..., ge=-180, le=180), lat: float = Query(..., ge=-90, le=90), scenario_id: Optional[str] = Query(None)):
     """Inspect Copernicus DSM elevation, UTM coordinates, surface mask, and modeled depth at (lon, lat)."""
     from digital_twin.terrain_hydrology import terrain_engine
     active = _get_default_urban_result()
@@ -1279,7 +1305,7 @@ def execute_urban_scenario(payload: Optional[dict] = None):
         strip_internal_grids,
     )
     payload = payload or {}
-    raw_id = payload.get("scenario_id", "heavy_rainfall")
+    raw_id = str(payload.get("scenario_id", "heavy_rainfall"))
     scenario_id = normalize_scenario_id(raw_id)
 
     custom_keys = {
@@ -1295,19 +1321,22 @@ def execute_urban_scenario(payload: Optional[dict] = None):
     if scenario_id in PREDEFINED_SCENARIOS and not any(k in payload for k in custom_keys):
         cfg = PREDEFINED_SCENARIOS[scenario_id]
     else:
-        drain_pct = float(payload.get("drainage_efficiency_pct", payload.get("drainage_capacity_pct", 100.0)))
+        drain_key = "drainage_efficiency_pct" if "drainage_efficiency_pct" in payload else "drainage_capacity_pct"
+        drain_pct = _number(payload, drain_key, 100.0)
+        # A changed preset must not be remembered under the preset's own name.
+        run_id = f"{scenario_id}_modified" if scenario_id in PREDEFINED_SCENARIOS else scenario_id
         cfg = HydroScenarioConfig(
-            scenario_id=scenario_id,
+            scenario_id=run_id,
             scenario_name=payload.get("scenario_name", f"Custom Scenario ({scenario_id})"),
             mode=payload.get("mode", "historical_replay" if scenario_id == "michaung_replay" else "scenario_simulation"),
-            rainfall_intensity_mm_hr=float(payload.get("rainfall_intensity_mm_hr", 45.0)),
-            duration_hours=float(payload.get("duration_hours", 4.0)),
-            infiltration_rate_mm_hr=float(payload.get("infiltration_rate_mm_hr", 5.0)),
+            rainfall_intensity_mm_hr=_number(payload, "rainfall_intensity_mm_hr", 45.0),
+            duration_hours=_number(payload, "duration_hours", 4.0),
+            infiltration_rate_mm_hr=_number(payload, "infiltration_rate_mm_hr", 5.0),
             drainage_efficiency_pct=drain_pct,
-            nominal_drain_cap_mm_hr=float(payload.get("nominal_drain_cap_mm_hr", 12.0)),
-            chembarambakkam_discharge_cusecs=float(payload.get("chembarambakkam_discharge_cusecs", 0.0)),
-            mannings_n=float(payload.get("mannings_n", 0.045)),
-            initial_depth_m=float(payload.get("initial_depth_m", 0.0)),
+            nominal_drain_cap_mm_hr=_number(payload, "nominal_drain_cap_mm_hr", 12.0),
+            chembarambakkam_discharge_cusecs=_number(payload, "chembarambakkam_discharge_cusecs", 0.0),
+            mannings_n=_number(payload, "mannings_n", 0.045),
+            initial_depth_m=_number(payload, "initial_depth_m", 0.0),
             description=payload.get("description", "Custom interactive urban flood simulation scenario."),
             provenance_tags=["user_defined_scenario", "terrain_routed_landlab"],
         )
@@ -1318,7 +1347,7 @@ def execute_urban_scenario(payload: Optional[dict] = None):
         raise HTTPException(422, str(ve)) from ve
 
     _ACTIVE_SCENARIO_RESULT["last"] = res
-    _ACTIVE_SCENARIO_RESULT[scenario_id] = res
+    _remember_result(cfg.scenario_id, res)
     return strip_internal_grids(res)
 
 
@@ -1329,7 +1358,7 @@ def compare_urban_scenarios(payload: dict):
 
     b_raw = str(payload.get("baseline_id", "heavy_rainfall"))
     a_raw = str(payload.get("alternate_id", "reduced_drainage"))
-    threshold_m = float(payload.get("threshold_m", 0.15))
+    threshold_m = _number(payload, "threshold_m", 0.15)
     if not (0.01 <= threshold_m <= 2.0):
         raise HTTPException(422, "threshold_m must be between 0.01 and 2.0 m")
     include_exposure = bool(payload.get("include_exposure", True))
@@ -1355,13 +1384,13 @@ def save_urban_scenario(payload: dict):
         scenario_id=payload.get("scenario_id", f"saved_{int(datetime.now().timestamp())}"),
         scenario_name=payload.get("scenario_name", saved_name),
         mode=payload.get("mode", "scenario_simulation"),
-        rainfall_intensity_mm_hr=float(payload.get("rainfall_intensity_mm_hr", 45.0)),
-        duration_hours=float(payload.get("duration_hours", 4.0)),
-        infiltration_rate_mm_hr=float(payload.get("infiltration_rate_mm_hr", 5.0)),
-        drainage_efficiency_pct=float(payload.get("drainage_efficiency_pct", 100.0)),
-        chembarambakkam_discharge_cusecs=float(payload.get("chembarambakkam_discharge_cusecs", 0.0)),
-        mannings_n=float(payload.get("mannings_n", 0.045)),
-        initial_depth_m=float(payload.get("initial_depth_m", 0.0)),
+        rainfall_intensity_mm_hr=_number(payload, "rainfall_intensity_mm_hr", 45.0),
+        duration_hours=_number(payload, "duration_hours", 4.0),
+        infiltration_rate_mm_hr=_number(payload, "infiltration_rate_mm_hr", 5.0),
+        drainage_efficiency_pct=_number(payload, "drainage_efficiency_pct", 100.0),
+        chembarambakkam_discharge_cusecs=_number(payload, "chembarambakkam_discharge_cusecs", 0.0),
+        mannings_n=_number(payload, "mannings_n", 0.045),
+        initial_depth_m=_number(payload, "initial_depth_m", 0.0),
         description=payload.get("description", f"Saved scenario: {saved_name}"),
     )
     try:
@@ -1458,11 +1487,11 @@ def run_urban_sensitivity(payload: dict):
     )
 
     param = str(payload.get("parameter", "rainfall_intensity_mm_hr")).strip()
-    min_val = float(payload.get("min_val", 10.0))
-    max_val = float(payload.get("max_val", 110.0))
+    min_val = _number(payload, "min_val", 10.0)
+    max_val = _number(payload, "max_val", 110.0)
     steps = int(payload.get("steps", 5))
     base_id = normalize_scenario_id(str(payload.get("base_scenario_id", "heavy_rainfall")))
-    threshold_m = float(payload.get("threshold_m", 0.15))
+    threshold_m = _number(payload, "threshold_m", 0.15)
     include_exposure = bool(payload.get("include_exposure", True))
 
     if not (0.01 <= threshold_m <= 2.0):
