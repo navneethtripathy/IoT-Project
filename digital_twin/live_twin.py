@@ -62,6 +62,8 @@ class FilterSettings:
     min_gap_sec: float = 10.0
     diverged_sigma_fraction: float = 0.10  # of tank height
     max_open_loop_sec: float = 6 * 3600.0
+    max_gap_substeps: int = 86400          # gaps over a day use longer steps, so a month costs no more
+    rim_margin_sigma: float = 3.0          # sensor noise below the rim within which overflow is assumed
 
 
 @dataclass
@@ -149,7 +151,7 @@ class TankTwin:
     def gap_threshold_sec(self) -> float:
         return max(self.settings.min_gap_sec, self.settings.gap_factor * self.interval_sec)
 
-    def _propagate(self, dt: float) -> None:
+    def _propagate(self, dt: float, substep: Optional[float] = None) -> None:
         """Advance state, covariance and water balance by dt seconds."""
         if dt <= 0:
             return
@@ -158,7 +160,7 @@ class TankTwin:
         k = self.model.drainage_k
         h_max = self.geometry.max_height_cm
         q_flow = s.flow_process_var_metered if self.is_metered else s.flow_process_var_unmetered
-        n = max(1, math.ceil(dt / s.max_substep_sec))
+        n = max(1, math.ceil(dt / (substep or s.max_substep_sec)))
         step = dt / n
         for _ in range(n):
             q = self.net_inflow
@@ -293,12 +295,13 @@ class TankTwin:
         if dt > self.gap_threshold_sec:
             n = min(600, max(2, round(dt / self.interval_sec)))
             step = dt / n
+            substep = max(self.settings.max_substep_sec, dt / self.settings.max_gap_substeps)
             for i in range(1, n):
-                self._propagate(step)
+                self._propagate(step, substep)
                 p = self._point(self.timestamp + timedelta(seconds=step * i), "gap_estimate", None)
                 points.append(p)
                 self.history.append(p)
-            self._propagate(step)
+            self._propagate(step, substep)
         else:
             self._propagate(dt)
             if usable and since_reading <= self.gap_threshold_sec:
@@ -339,6 +342,11 @@ class TankTwin:
         self.innovations.append(innovation)
         self._innovation_sources.append(source)
         gain_h, gain_b = self.p_hh / s_var, self.p_hb / s_var
+        # A full tank stays at its rim however much flows in, so the level says nothing about the flow.
+        # Learning from it would report a leak or a blocked outlet that is not there.
+        margin = s.rim_margin_sigma * self.geometry.sensor_noise_std_cm
+        if self.is_metered and self.level >= self.geometry.max_height_cm - margin:
+            gain_b = 0.0
         before = self.level
         self.level = min(max(self.level + gain_h * innovation, 0.0), self.geometry.max_height_cm)
         self.flow_bias += gain_b * innovation

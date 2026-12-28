@@ -22,7 +22,7 @@ Say this first: the readings come from simulated nodes. The path from MQTT onwar
 ### 4. How good is it (2 min) — Validation
 
 - Measured against estimated on the live record, then the benchmark, where the true level is known.
-- Twin 0.096 cm mean absolute error with an inflow meter, sensor alone 0.234 cm.
+- Twin 0.095 cm mean absolute error with an inflow meter, sensor alone 0.234 cm.
 - Be open about the limit: after five minutes without readings or an inflow meter the twin is hardly better than holding the last value.
 
 ### 5. Chennai (2 min) — Rainfall and reservoirs, Flood model, City map

@@ -65,16 +65,16 @@ Every value is marked as measured, estimated, recovered, forecast, simulated or 
 
 All of these use a simulated tank whose true level is known. They say how the methods compare, not how the physical bench will perform.
 
-**Live twin** (`experiments/run_twin_validation.py`): 0.3 cm sensor noise, an outlet coefficient up to 8 % wrong, and inflow changes the twin is not told about. The sensor alone has a mean absolute error of 0.234 cm. The twin's is 0.096 cm with an inflow meter and 0.138 cm without, and its 95 % range contains the truth 97.8 % and 96.8 % of the time.
+**Live twin** (`experiments/run_twin_validation.py`): 0.3 cm sensor noise, an outlet coefficient up to 8 % wrong, and inflow changes the twin is not told about. The sensor alone has a mean absolute error of 0.234 cm. The twin's is 0.095 cm with an inflow meter and 0.138 cm without, and its 95 % range contains the truth 98.1 % and 96.8 % of the time.
 
 Error while readings are missing, in cm, with an inflow meter:
 
 | Gap | Hold last value | Extend trend | **Twin, live** | Straight line* | **Twin, recovered*** |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 30 s | 0.372 | 1.058 | **0.133** | 0.173 | **0.129** |
-| 60 s | 0.634 | 1.680 | **0.209** | 0.206 | **0.158** |
-| 120 s | 1.106 | 2.191 | **0.429** | 0.294 | **0.246** |
-| 300 s | 2.354 | 3.052 | **1.860** | 0.912 | **0.764** |
+| 30 s | 0.372 | 1.058 | **0.129** | 0.173 | **0.128** |
+| 60 s | 0.634 | 1.680 | **0.208** | 0.206 | **0.159** |
+| 120 s | 1.106 | 2.191 | **0.430** | 0.294 | **0.246** |
+| 300 s | 2.354 | 3.052 | **1.857** | 0.912 | **0.765** |
 
 \* Uses the first reading after the gap, so it is only available afterwards.
 

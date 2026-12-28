@@ -32,12 +32,12 @@
         "points": 36000
       },
       "twin": {
-        "mae_cm": 0.096,
-        "rmse_cm": 0.121,
-        "max_error_cm": 0.505,
+        "mae_cm": 0.095,
+        "rmse_cm": 0.119,
+        "max_error_cm": 0.487,
         "points": 36000
       },
-      "interval_95_coverage_pct": 97.8
+      "interval_95_coverage_pct": 98.1
     },
     "not_metered": {
       "raw_sensor": {
@@ -73,8 +73,8 @@
           "points": 2880
         },
         "twin_online": {
-          "mae_cm": 0.133,
-          "rmse_cm": 0.195,
+          "mae_cm": 0.129,
+          "rmse_cm": 0.191,
           "max_error_cm": 1.965,
           "points": 2880
         },
@@ -85,8 +85,8 @@
           "points": 2880
         },
         "twin_bridged": {
-          "mae_cm": 0.129,
-          "rmse_cm": 0.17,
+          "mae_cm": 0.128,
+          "rmse_cm": 0.169,
           "max_error_cm": 0.929,
           "points": 2880
         }
@@ -109,8 +109,8 @@
           "points": 5256
         },
         "twin_online": {
-          "mae_cm": 0.209,
-          "rmse_cm": 0.356,
+          "mae_cm": 0.208,
+          "rmse_cm": 0.358,
           "max_error_cm": 4.102,
           "points": 5256
         },
@@ -121,8 +121,8 @@
           "points": 5256
         },
         "twin_bridged": {
-          "mae_cm": 0.158,
-          "rmse_cm": 0.214,
+          "mae_cm": 0.159,
+          "rmse_cm": 0.215,
           "max_error_cm": 1.353,
           "points": 5256
         }
@@ -145,8 +145,8 @@
           "points": 9504
         },
         "twin_online": {
-          "mae_cm": 0.429,
-          "rmse_cm": 0.708,
+          "mae_cm": 0.43,
+          "rmse_cm": 0.709,
           "max_error_cm": 5.91,
           "points": 9504
         },
@@ -181,8 +181,8 @@
           "points": 16920
         },
         "twin_online": {
-          "mae_cm": 1.86,
-          "rmse_cm": 2.842,
+          "mae_cm": 1.857,
+          "rmse_cm": 2.84,
           "max_error_cm": 17.231,
           "points": 16920
         },
@@ -193,7 +193,7 @@
           "points": 16920
         },
         "twin_bridged": {
-          "mae_cm": 0.764,
+          "mae_cm": 0.765,
           "rmse_cm": 1.027,
           "max_error_cm": 5.138,
           "points": 16920

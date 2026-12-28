@@ -50,7 +50,7 @@ $$\frac{dh}{dt} = \frac{Q_{\text{metered}} + b - k\sqrt{h}}{A}, \qquad \frac{db}
 - **Anomalies.** A reading further from the prediction than five standard deviations (and at least 1.5 cm) is rejected. Three consecutive readings that agree with each other are accepted as a real step in level.
 - **Outages.** The model runs on alone and its variance grows. The state is `synced`, `estimating` or `diverged`, the last once the estimate is too uncertain to be useful.
 - **Recovery.** When readings return, the gap is re-estimated using both ends. Recovered values are stored separately from measurements.
-- **Constraints.** The level stays between empty and full, and water above the rim is counted as overflow.
+- **Constraints.** The level stays between empty and full, and water above the rim is counted as overflow. Near the rim the metered filter stops updating $b$, because a full tank reads the same whatever flows in.
 
 **Level from distance.** The probe hangs a fixed distance above the tank floor (75 cm and 85 cm), so level is mounting height minus measured distance. The mount must clear the rim by the probe's 20 cm blind zone, or the alarm levels cannot be measured.
 
@@ -68,16 +68,16 @@ Sensor noise 0.3 cm, outlet coefficient up to ±8 % off its calibration, inflow 
 
 | Inflow | Gap | Hold last (live) | Trend (live) | Twin (live) | Straight line (afterwards) | Twin (afterwards) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Metered | 30 s | 0.372 | 1.058 | 0.133 | 0.173 | 0.129 |
-| Metered | 60 s | 0.634 | 1.680 | 0.209 | 0.206 | 0.158 |
-| Metered | 120 s | 1.106 | 2.191 | 0.429 | 0.294 | 0.246 |
-| Metered | 300 s | 2.354 | 3.052 | 1.860 | 0.912 | 0.764 |
+| Metered | 30 s | 0.372 | 1.058 | 0.129 | 0.173 | 0.128 |
+| Metered | 60 s | 0.634 | 1.680 | 0.208 | 0.206 | 0.159 |
+| Metered | 120 s | 1.106 | 2.191 | 0.430 | 0.294 | 0.246 |
+| Metered | 300 s | 2.354 | 3.052 | 1.857 | 0.912 | 0.765 |
 | Not metered | 30 s | 0.372 | 1.058 | 0.254 | 0.173 | 0.141 |
 | Not metered | 60 s | 0.634 | 1.680 | 0.388 | 0.206 | 0.173 |
 | Not metered | 120 s | 1.106 | 2.191 | 0.687 | 0.294 | 0.249 |
 | Not metered | 300 s | 2.354 | 3.052 | 2.296 | 0.912 | 0.790 |
 
-With no gap, the sensor's error is 0.234 cm and the twin's is 0.096 cm (metered) or 0.138 cm (not metered). The 95 % range contains the truth 97.8 % and 96.8 % of the time.
+With no gap, the sensor's error is 0.234 cm and the twin's is 0.095 cm (metered) or 0.138 cm (not metered). The 95 % range contains the truth 98.1 % and 96.8 % of the time.
 
 ### Open-loop model (`experiments/run_three_method_reconstruction.py`)
 
