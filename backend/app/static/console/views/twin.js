@@ -1,4 +1,4 @@
-import { api, esc, num, duration, poll, sourceName, stamp } from '../lib.js';
+import { api, esc, num, duration, poll, sourceName, stamp, outdated } from '../lib.js';
 import { Chart } from '../chart.js';
 import { TankDrawing } from '../tank.js';
 
@@ -243,6 +243,8 @@ export function mount(root) {
       if (first) build(tanks);
       root.latest = tanks;
       if (first) { let v; try { v = localStorage.getItem(VIEW3D); } catch { /* default */ } show(v || '3d'); refreshCharts(); }
+      if (tanks.some((t) => outdated(t, forecasts[t.tank_id]))) await refreshCharts();
+      if (disposed) return;
       render(tanks);
       root.querySelector('.offline')?.remove();
     } catch (err) {

@@ -1,4 +1,4 @@
-import { api, esc, num, duration, poll, sourceName, stamp } from '../lib.js';
+import { api, esc, num, duration, poll, sourceName, stamp, outdated } from '../lib.js';
 import { Chart } from '../chart.js';
 import { TankDrawing } from '../tank.js';
 import { CityMap, depthKey } from '../citymap.js';
@@ -130,7 +130,7 @@ export function mount(root) {
       const first = !panels;
       if (first) build(tanks);
       root.latest = tanks;
-      if (first) await charts();
+      if (first || tanks.some((t) => outdated(t, forecasts[t.tank_id]))) await charts();
       if (disposed) return;
       render(tanks, nodes);
       $('.offline').hidden = true;

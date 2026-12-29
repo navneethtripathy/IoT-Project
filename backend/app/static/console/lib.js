@@ -51,6 +51,11 @@ const stampFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'shor
 export const clock = (d) => clockFmt.format(new Date(d));
 export const stamp = (d) => stampFmt.format(new Date(d));
 
+// A forecast holds the inflow it was made with. Once the tank's inflow or level has moved away from it,
+// it describes something that is no longer happening.
+export const outdated = (t, f) => Boolean(f?.available) && t.estimated_level_cm !== null
+  && (Math.abs(t.inflow_cm3_s - f.assumed_inflow_cm3_s) > Math.max(3, 0.15 * f.assumed_inflow_cm3_s) || Math.abs(t.estimated_level_cm - f.points[0].level_cm) > 2);
+
 export const SOURCES = {
   OBSERVED: 'physical sensor',
   PYTHON_SIMULATED: 'simulated node',
