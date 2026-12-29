@@ -32,6 +32,7 @@ from backend.storage import create_storage, StorageBackend
 from backend.ingestion import IngestionService, MQTTIngestionClient
 from backend.app.request_guard import RequestGuard
 from backend.app.bench_routes import router as bench_router
+from backend.app.mitigation_routes import router as mitigation_router
 from backend.app.twin_routes import router as twin_router
 from backend.node_simulator import InternalNodeSimulator
 from backend.twin_service import TwinService
@@ -149,6 +150,7 @@ async def _invalid_request(_request: Request, exc: RequestValidationError):
 
 app.include_router(twin_router)
 app.include_router(bench_router)
+app.include_router(mitigation_router)
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 if _STATIC_DIR.exists():

@@ -324,7 +324,7 @@ PREDEFINED_SCENARIOS: Dict[str, HydroScenarioConfig] = {
         drainage_efficiency_pct=200.0,
         nominal_drain_cap_mm_hr=12.0,
         chembarambakkam_discharge_cusecs=0.0,
-        description="Counterfactual mitigation scenario: doubling effective urban stormwater evacuation capacity (24 mm/hr effective sink) under 45 mm/hr rain.",
+        description="Counterfactual mitigation scenario: doubling effective urban stormwater evacuation capacity (24 mm/hr effective sink) under 45 mm/hr rain. Infiltration is also 6 instead of 5 mm/hr; the Mitigation Studio changes one of the two at a time.",
         provenance_tags=["user_defined_scenario", "mitigation_comparison"],
     ),
     "michaung_replay": HydroScenarioConfig(
@@ -1303,12 +1303,14 @@ class ChennaiTerrainTwinEngine:
                 "stored_water_volume_mcm": v0,
                 "urban_inundated_area_km2": ar0,
                 "max_urban_depth_m": md0,
+                "mean_flooded_urban_depth_m": base_sum["mean_flooded_urban_depth_m"],
                 "residual_m3": mb0.get("residual_m3", 0.0),
             },
             "alternate_summary": {
                 "stored_water_volume_mcm": v1,
                 "urban_inundated_area_km2": ar1,
                 "max_urban_depth_m": md1,
+                "mean_flooded_urban_depth_m": alt_sum["mean_flooded_urban_depth_m"],
                 "residual_m3": mb1.get("residual_m3", 0.0),
             },
             "delta_stored_volume_mcm": round(v1 - v0, 4),
