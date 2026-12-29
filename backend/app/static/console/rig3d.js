@@ -383,7 +383,7 @@ export class Rig3D {
     const k = this.tanks[id];
     const all = Object.values(this.tanks);
     const top = Math.max(...(k ? [k] : all).map((q) => q.t.sensor_mount_height_cm)) + 12;
-    const wide = k ? k.R * 2 + 38 : all.reduce((s, q) => Math.max(s, Math.abs(q.x) + q.R + 16), 0) * 2;
+    const wide = k ? k.R * 2 + 38 : all.reduce((s, q) => Math.max(s, Math.abs(q.x) + q.R + 16), 0) * (this.node.clientWidth < 480 ? 2.5 : 2); // room for the level labels on a phone
     const half = Math.tan((this.camera.fov * Math.PI) / 360);
     const dist = Math.max((top + 12) / 2 / half, wide / 2 / half / this.camera.aspect) * (k ? 0.97 : 1.02) + (k ? 0 : 14);
     return { target: new this.T.Vector3(k ? k.x + 2 : 0, (top - 8) / 2, 0), dist };
@@ -493,7 +493,8 @@ export class Rig3D {
     for (const k of Object.values(this.tanks)) {
       const v = new this.T.Vector3(k.x - k.R - 2, k.level ?? 0, 6).project(this.camera);
       k.tag.hidden = !k.g.visible || v.z > 1 || Math.abs(v.x) > 1.1;
-      k.tag.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(calc(-100% - 22px), -50%)`;
+      const x = Math.max(((v.x + 1) / 2) * w, k.tag.offsetWidth + 26);
+      k.tag.style.transform = `translate(${x}px, ${((1 - v.y) / 2) * h}px) translate(calc(-100% - 22px), -50%)`;
     }
   }
 

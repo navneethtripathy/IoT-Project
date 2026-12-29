@@ -31,7 +31,7 @@ function parts(s, nodes, tanks) {
     inf: { x: 745, y: 230, name: 'InfluxDB', ...st('influxdb'), more: inf.status === 'disabled' ? ['Optional, and switched off in the configuration. SQLite holds everything.'] : [`A copy of the readings in ${inf.bucket}, for InfluxDB tools. ${inf.records_count === null ? 'The number of rows is not known.' : `${num(inf.records_count, 0)} readings there`}${inf.pending ? `, ${num(inf.pending, 0)} waiting to be copied.` : inf.records_count === null ? '' : ', none waiting.'}`, inf.detail || ''] },
     red: { x: 500, y: 335, name: 'Node-RED', ...st('nodered'), ...(s.nodered.status === 'offline' ? { cls: '' } : {}), more: ['An optional dashboard that listens to the same broker. Nothing else depends on it.'] },
     city: { x: 745, y: 335, name: 'Flood model', text: 'Runs on request', cls: '', more: ['The south Chennai simulation. It shares this server with the tanks, but takes no data from them.'] },
-    ui: { x: 990, y: 125, name: 'This page', text: 'Connected', cls: 'good', more: ['Everything you see is read from the server on this computer. No page requests anything from the internet.'] },
+    ui: { x: 990, y: 125, name: 'This page', text: 'Connected', cls: 'good', more: ['Everything you see is read from the server on this computer. Pages load nothing from the internet. Only the official alert check, when you ask for it, leaves this computer.'] },
   };
 }
 const W = 160;

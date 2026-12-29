@@ -30,7 +30,7 @@
 .level-switch button { font: inherit; font-size: 13px; border: 0; background: none; color: var(--ink-2); min-height: 30px; padding: 3px 11px; cursor: pointer; border-radius: 0; }
 .level-switch button + button { border-left: 1px solid var(--rule-strong); }
 .level-switch button:hover { color: var(--ink); }
-.level-switch button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.level-switch.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .bar :focus-visible, .guide :focus-visible { outline: 2px solid var(--water-hi); outline-offset: -2px; border-radius: 2px; }
 .subnav { background: var(--bg-raised); border-top: 1px solid var(--rule); }
 .subnav .bar-in { gap: 22px; min-height: 40px; overflow-x: auto; scrollbar-width: none; }

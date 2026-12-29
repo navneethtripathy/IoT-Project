@@ -321,7 +321,7 @@
           <input id="compare-swipe-range" type="range" min="10" max="90" value="50"
             oninput="updateCompareSwipe(this.value)" class="ct-slider" style="width:110px" />
           <span class="text-[#A3B0BD]"><strong id="cmp-right-lbl" class="text-[#e9eef3]"></strong></span>
-          <button type="button" onclick="toggleDeltaRasterMode()" id="btn-delta-raster"
+          <button type="button" onclick="showDifference()" id="btn-delta-raster"
             class="ct-btn ct-btn-sm py-0.5 text-[12px]">Show difference</button>
           <button type="button" onclick="toggleComparisonWorkspace(false)"
             class="ct-btn ct-btn-sm py-0.5 text-[12px] text-[#eb6263]">Close</button>
@@ -474,7 +474,7 @@
                 class="w-2.5 h-2.5 rounded-sm bg-[#D6E8FC] inline-block"></i>over 60 cm</span>
           </div>
           <div id="cursor-coords" class="eng mono text-[#7d8b99] truncate">Click the map to inspect a place</div>
-          <div id="delta-legend" class="hidden basis-full flex flex-wrap items-center gap-3 text-[#a3b0bd]"><span class="font-medium">Right minus left</span>
+          <div id="delta-legend" class="hidden basis-full flex flex-wrap items-center gap-3 text-[#a3b0bd]"><span class="font-medium">Right minus left</span><button type="button" onclick="toggleDeltaRasterMode(false)" class="ct-btn ct-btn-sm">Show depths</button>
             <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-sm bg-[#43C59E] inline-block"></i>shallower by 15 cm or more</span>
             <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-sm bg-[#36C2C9] inline-block"></i>by 3 to 15 cm</span>
             <span class="inline-flex items-center gap-1.5"><i class="w-2.5 h-2.5 rounded-sm bg-[#E9B65C] inline-block"></i>deeper by 3 to 15 cm</span>
@@ -1589,7 +1589,6 @@
       // The difference replaces the depth picture, so that the two colour scales never mix.
       toggleMapLayer(['flood-raster', 'flood-cells-3d'], !deltaOverlayActive);
       document.getElementById('delta-legend').classList.toggle('hidden', !deltaOverlayActive);
-      document.getElementById('btn-delta-raster').innerText = deltaOverlayActive ? 'Hide difference' : 'Show difference';
       if (deltaOverlayActive && !latestCompareData) runScenarioCompare();
     }
 
@@ -1621,6 +1620,7 @@
         return;
       }
       pane.dataset.altReady = '0';
+      if (deltaOverlayActive) toggleDeltaRasterMode(false);
       const both = await runScenarioCompare(true);
       if (!both) return;
       const altRes = both.alt;
