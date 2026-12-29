@@ -31,5 +31,19 @@ Every extruded footprint carries `height_source`:
 
 ---
 
-## 3. Third-Party Library Attributions
+## 3. Emergency Directory (`data/reference/emergency_chennai.json`)
+
+Each number and each piece of advice names its source; `read_on` is the day a source was read directly. To renew it, open the sources, correct the file and set `checked_on`. `tests/test_emergency.py` fails if an entry has no source.
+
+| Source | Used for | Checked 29 December 2026 |
+| :--- | :--- | :--- |
+| [Chennai District, Helpline](https://chennai.nic.in/helpline/) | 101, 108, 1077, 1913 | Read directly |
+| [TNSDMA telephone directory 2023](https://tnsdma.tn.gov.in/app/webroot/img/2022/DisasterTelephoneBook_2023.pdf) | 1070 | Search excerpt; the site could not be opened |
+| [Ministry of Home Affairs, ERSS](https://www.mha.gov.in/scheme/dial-112-emergency-response-support-system-erss) | 112 | Search excerpt; the site could not be opened |
+| [NDMA, Floods and Urban Floods](https://sachet.ndma.gov.in/DosDont) | Before, during, after | Read directly, shortened |
+| [NDMA SACHET feed](https://sachet.ndma.gov.in/CapFeed) | Optional alert check | Read directly, following its integration guide |
+
+---
+
+## 4. Third-Party Library Attributions
 MapLibre GL JS (BSD-3-Clause), Three.js & OrbitControls (MIT), IBM Plex Sans (OFL 1.1, licence in `backend/app/static/fonts/`), utility classes generated with Tailwind CSS (MIT), FastAPI (MIT), Landlab (MIT), GeoPandas/Shapely/Rasterio/PyProj (BSD/MIT), PyOsmium (BSD), Eclipse Mosquitto (EPL-2.0/EDL-1.0), Node-RED (Apache-2.0), InfluxDB 2.x (MIT).

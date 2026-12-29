@@ -250,6 +250,8 @@ legend + * { clear: both; }
 .em-lines { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--rule); }
 .em-line { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 0 20px; padding: 20px 24px 20px 0; border-bottom: 1px solid var(--rule); }
 .em-num { font-size: 42px; font-weight: 500; line-height: 1.1; letter-spacing: -.02em; }
+a.button { color: var(--ink); }
+.em-first { font-size: 28px; }
 .em-line .row { margin-top: 12px; }
 .em-guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 48px; }
 .em-guide ul { margin: 12px 0 0; padding-left: 18px; display: grid; gap: 9px; }
@@ -335,3 +337,6 @@ legend + * { clear: both; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+.alerts .alert { margin-top: 14px; border-left: 4px solid var(--warn); }
+.alerts .alert p { margin-top: 8px; }
