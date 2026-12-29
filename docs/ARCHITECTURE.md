@@ -66,7 +66,11 @@ Prefix: `civictwin/v1/`. The simulator publishes at QoS 1. The ESP32 publishes a
 ## Persistence Schema & Storage Roles
 
 1. **SQLite (Primary Store, WAL Mode):** Stores validated telemetry rows (`telemetry` table, deduplicated on device, sequence and timestamp), zone states, and threshold alerts at `config.SQLITE_DB_PATH`. Inspectable read-only at `/api/database/tables` and `/api/database/records`.
-2. **InfluxDB 2.x (Parallel Time-Series Store):** Receives dual-written measurement `telemetry` with tags (`device_id`, `zone_id`, `sensor_status`, `source`) and float fields (`distance_cm`, `water_level_cm`, `water_level_pct`, `rain_indicator_pct`) in bucket `telemetry`. Falls back gracefully to SQLite if offline.
+2. **InfluxDB 2.x (optional copy):** A background thread copies the `telemetry` table into the bucket, tagged with device, zone, status and source. SQLite is its queue: the position reached is stored per bucket, so readings taken while InfluxDB was down, or refused the token, follow once it recovers. `/api/storage/influx/status` reports `connected` only when the server accepts the token and has the bucket; otherwise it says `unauthorized`, `bucket_missing` or `unreachable`, and how many readings are waiting. `scripts/check_influx.py` explains how to fix a refused token.
+
+## Operating Modes
+
+Each tank follows one kind of feed at a time, `simulated` or `physical` (`backend/operating_mode.py`). The first live reading decides. A physical node (`source: OBSERVED`) takes over from a simulated one, and the estimate starts again because the readings now describe another tank. Simulated readings never take over from a physical node: they are stored with the flag `source_not_in_use` and touch neither twin, status nor alarms, until an operator switches back with `PUT /api/twin/{tank}/mode`. Replayed history goes to its own zone, and scenarios are computed from a copy of the state; neither can reach a live twin.
 
 ---
 

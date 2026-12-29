@@ -35,8 +35,14 @@ else
 fi
 
 if curl -sf "http://127.0.0.1:8086/health" | grep -q "pass"; then
-    INFLUX_COUNT=$(curl -sf "http://${API_HOST}:${API_PORT}/api/storage/influx/status" | python3 -c "import sys, json; print(json.load(sys.stdin).get('records_count', 0))" 2>/dev/null || echo "0")
-    echo "[PASS] InfluxDB 2.x: healthy on http://127.0.0.1:8086 (records: ${INFLUX_COUNT})"
+    curl -sf "http://${API_HOST}:${API_PORT}/api/storage/influx/status" | python3 -c "
+import sys, json
+s = json.load(sys.stdin)
+if s['connected']:
+    print(f\"[PASS] InfluxDB 2.x: accepts this project's token (records: {s['records_count']}, waiting: {s['pending']})\")
+else:
+    print(f\"[WARN] InfluxDB 2.x: running but not in use ({s.get('detail') or s['status']})\")
+" || echo "[WARN] InfluxDB 2.x: status unavailable"
 else
     echo "[WARN] InfluxDB 2.x: not responding on port 8086"
 fi

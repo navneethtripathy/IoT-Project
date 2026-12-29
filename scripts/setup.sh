@@ -89,6 +89,11 @@ print(os.getenv('INFLUXDB_USERNAME','civictwin'), os.getenv('INFLUXDB_PASSWORD',
     fi
 fi
 
+# An instance set up earlier keeps its own token, so the one generated above would be refused.
+if curl -s http://127.0.0.1:8086/health 2>/dev/null | grep -q "pass"; then
+    $PYTHON scripts/check_influx.py || true
+fi
+
 # 5. Provision processed Chennai geospatial assets if absent
 if [ ! -f data/geo/processed/south_chennai_dem_utm44n_150m.npz ]; then
     echo "Acquiring and processing Chennai geospatial layers..."

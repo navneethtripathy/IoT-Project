@@ -139,6 +139,9 @@ class SQLiteStorage(StorageBackend):
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("PRAGMA busy_timeout=5000")
         self._conn.execute(self._CREATE_TABLE)
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS mirror_cursors (target TEXT PRIMARY KEY, last_id INTEGER NOT NULL)"
+        )
         self._migrate_telemetry_table()
         for idx in [
             "CREATE INDEX IF NOT EXISTS idx_telemetry_zone_time ON telemetry(zone_id, event_timestamp);",
@@ -147,6 +150,11 @@ class SQLiteStorage(StorageBackend):
             self._conn.execute(idx)
         self._conn.commit()
         logger.info("SQLite storage initialized at: %s (fallback=%s, secondary=%s)", db_path, is_fallback, type(secondary_storage).__name__ if secondary_storage else "None")
+        # A store that can lose its connection copies from this database at its own pace; the table is
+        # its queue, so an outage delays readings instead of losing them.
+        self._mirror = getattr(secondary_storage, "mirror", None)
+        if self._mirror is not None:
+            self._mirror.start(self)
 
     def _migrate_telemetry_table(self):
         columns = {
@@ -250,13 +258,35 @@ class SQLiteStorage(StorageBackend):
                 logger.exception("Failed to store record")
                 return False
 
-        if stored and self._secondary_storage is not None:
+        if stored and self._mirror is not None:
+            self._mirror.notify()
+        elif stored and self._secondary_storage is not None:
             try:
                 self._secondary_storage.store(record)
             except Exception as e:
                 logger.warning("Secondary storage write failed: %s", e)
 
         return stored
+
+    def rows_after(self, row_id: int, limit: int) -> list[dict]:
+        """Stored readings in insertion order, for copying to another store."""
+        with self._lock:
+            cur = self._conn.execute(
+                "SELECT * FROM telemetry WHERE id > ? ORDER BY id LIMIT ?", (row_id, limit))
+            return self._rows_to_dicts(cur.fetchall())
+
+    def count_after(self, row_id: int) -> int:
+        with self._lock:
+            return self._conn.execute("SELECT COUNT(*) FROM telemetry WHERE id > ?", (row_id,)).fetchone()[0]
+
+    def mirror_cursor(self, target: str) -> int:
+        with self._lock:
+            row = self._conn.execute("SELECT last_id FROM mirror_cursors WHERE target = ?", (target,)).fetchone()
+            return row[0] if row else 0
+
+    def save_mirror_cursor(self, target: str, row_id: int) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO mirror_cursors VALUES (?, ?)", (target, row_id))
 
     def _rows_to_dicts(self, rows) -> list[dict]:
         return [dict(r) for r in rows]
@@ -436,6 +466,8 @@ class SQLiteStorage(StorageBackend):
             }
 
     def close(self):
+        if self._mirror is not None:
+            self._mirror.stop()
         with self._lock:
             try:
                 self._conn.close()

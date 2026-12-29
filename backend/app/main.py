@@ -159,11 +159,7 @@ if _STATIC_DIR.exists():
 def health():
     active_storage = storage.backend_type if storage else "none"
     is_fallback = storage.is_fallback if storage else False
-    influx_active = False
-    if storage and hasattr(storage, "secondary_storage") and storage.secondary_storage:
-        influx_active = True
-    elif storage and storage.backend_type == "influxdb":
-        influx_active = True
+    influx = _influx_report()
 
     return {
         "status": "healthy",  # the process is serving; dependencies are reported individually below
@@ -172,7 +168,7 @@ def health():
         "storage_configured": config.STORAGE_BACKEND,
         "storage_fallback_active": is_fallback,
         "influxdb_enabled": config.INFLUXDB_ENABLED,
-        "influxdb_active": influx_active,
+        "influxdb_active": bool(influx and influx["connected"]),  # accepts our token, not just "is up"
         "influxdb_url": config.INFLUXDB_URL,
         "mqtt_connected": mqtt_client.is_connected if mqtt_client else False,
         "simulator_running": simulator is not None,
@@ -777,26 +773,17 @@ def get_database_stats():
 @app.get("/api/storage/influx/status")
 def get_influx_status():
     """Returns InfluxDB connectivity and bucket status."""
-    secondary = getattr(storage, "secondary_storage", None)
-    target = secondary if secondary else (storage if storage and storage.backend_type == "influxdb" else None)
-    if not target or not hasattr(target, "is_healthy"):
-        return {
-            "status": "disabled" if not config.INFLUXDB_ENABLED else "not_configured",
-            "connected": False,
-            "url": config.INFLUXDB_URL,
-            "org": config.INFLUXDB_ORG,
-            "bucket": config.INFLUXDB_BUCKET,
-        }
-    healthy = target.is_healthy()
-    record_count = target.count() if healthy else 0
-    return {
-        "status": "connected" if healthy else "unhealthy",
-        "connected": healthy,
-        "url": config.INFLUXDB_URL,
-        "org": config.INFLUXDB_ORG,
-        "bucket": config.INFLUXDB_BUCKET,
-        "records_count": record_count,
-    }
+    where = {"url": config.INFLUXDB_URL, "org": config.INFLUXDB_ORG, "bucket": config.INFLUXDB_BUCKET}
+    report = _influx_report()
+    if report is None:
+        return {"status": "disabled" if not config.INFLUXDB_ENABLED else "not_configured", "connected": False, **where}
+    return {**where, **report, "status": "connected" if report["connected"] else report["state"]}
+
+
+def _influx_report() -> Optional[dict]:
+    """Access, copy progress and row count, or None when InfluxDB is not in use."""
+    target = getattr(storage, "secondary_storage", None) or storage
+    return target.report() if hasattr(target, "report") else None
 
 
 @app.get("/api/storage/influx/latest")
@@ -832,11 +819,8 @@ def get_services_status():
     except OSError:
         mqtt_tcp_up = False
 
-    # 2. InfluxDB live check
-    sec = getattr(storage, "secondary_storage", None) if storage else None
-    influx_target = sec if sec else (storage if storage and storage.backend_type == "influxdb" else None)
-    influx_ok = bool(influx_target and hasattr(influx_target, "is_healthy") and influx_target.is_healthy())
-    influx_count = influx_target.count() if influx_ok else 0
+    # 2. InfluxDB: authenticated access and how far the copy has got
+    influx = _influx_report()
 
     # 3. Node-RED HTTP UI check
     nodered_ok = False
@@ -879,11 +863,10 @@ def get_services_status():
                 "db_size_kb": db_stats.get("size_kb", db_stats.get("file_size_kb", 0)),
             },
             "influxdb": {
-                "status": "connected" if influx_ok else ("disabled" if not config.INFLUXDB_ENABLED else "offline"),
-                "connected": influx_ok,
+                "status": "disabled" if influx is None else "connected" if influx["connected"] else influx["state"],
                 "url": config.INFLUXDB_URL,
                 "bucket": config.INFLUXDB_BUCKET,
-                "records_count": influx_count,
+                **(influx or {"connected": False, "records_count": None}),
             },
             "nodered": {
                 "status": "online" if (nodered_ok or nodered_editor_ok) else "offline",

@@ -51,6 +51,22 @@ def check_mqtt(host: str = "localhost", port: int = 1883) -> bool:
         return False
 
 
+def check_influx():
+    """Asks for the bucket with the configured token; InfluxDB's own /health would pass without one."""
+    from backend.storage_influx import InfluxDBStorage, MirrorError
+
+    influx = InfluxDBStorage()
+    try:
+        influx.check_access()
+        print("[OK] InfluxDB 2.x - accepts the token")
+        return True
+    except MirrorError as e:
+        print(f"[UNAVAILABLE] InfluxDB 2.x - {e}")
+        return False
+    finally:
+        influx.close()
+
+
 def main():
     from backend import config
 
@@ -58,12 +74,11 @@ def main():
 
     api_url = f"http://{config.API_HOST}:{config.API_PORT}/health"
     nodered_url = f"http://{config.API_HOST}:{config.NODERED_PORT}"
-    influx_url = f"{config.INFLUXDB_URL}/health"
 
     results = {}
     results["backend"] = check_url("FastAPI API", api_url)
     results["nodered"] = check_url("Node-RED UI", nodered_url)
-    results["influxdb"] = check_url("InfluxDB 2.x", influx_url)
+    results["influxdb"] = check_influx()
     results["mqtt"] = check_mqtt(config.MQTT_BROKER_HOST, config.MQTT_BROKER_PORT)
 
     healthy = sum(1 for v in results.values() if v)
