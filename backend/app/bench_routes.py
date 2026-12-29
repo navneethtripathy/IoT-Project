@@ -56,6 +56,7 @@ SCENARIOS = {
     "drainage_obstruction": lambda: _bench(1.2, outlet=0.33),
     "warning_breach": lambda: _bench(1.6, level_pct=72),
     "critical_inundation": lambda: _bench(1.9, level_pct=87),
+    "overflow": lambda: _bench(2.6, level_pct=62),
     "node1_dropout": lambda: _fault("node_01", sensor_fault=True),
     "node2_stale": lambda: _fault("node_02", disconnected=True),
     "missing_data_recovery": lambda: _bench(1.0),
@@ -94,6 +95,38 @@ def _apply(request: Request, control: dict) -> None:
     os.replace(tmp, SIMULATOR_CONTROL_FILE)
 
 
+_NEUTRAL = {"normal", "return_to_normal", "normal_dry", "reset"}
+_status: dict = {"condition": None, "faults": {}, "since": None}
+
+
+@router.get("/status")
+def bench_status(request: Request):
+    """
+    What the simulated bench has been told to do, so that every page can say when readings come from an
+    arranged condition. available is false when no tank follows a simulated node.
+    """
+    twin = getattr(request.app.state, "twin", None)
+    simulated = [t for t in twin.tanks if twin.modes.mode(t) == "simulated"] if twin else []
+    with _control_lock:
+        out = {**_status, "faults": dict(_status["faults"])}
+    return {**out, "active": bool(out["condition"] or out["faults"]), "available": bool(simulated),
+            "simulated_tanks": simulated}
+
+
+def _note(condition: str | None = None, faults: dict | None = None, clear: bool = False) -> None:
+    if clear:
+        _status.update(condition=None, faults={})
+    if condition is not None:
+        _status["condition"] = condition
+    for node, action in (faults or {}).items():
+        if action is None:
+            _status["faults"].pop(node, None)
+        else:
+            _status["faults"][node] = action
+    active = _status["condition"] or _status["faults"]
+    _status["since"] = datetime.now(timezone.utc).isoformat() if active else None
+
+
 @router.post("/scenario/{name}")
 def trigger_showcase_scenario(request: Request, name: str):
     """Puts the simulated bench into a named condition."""
@@ -103,6 +136,10 @@ def trigger_showcase_scenario(request: Request, name: str):
     control = {"scenario": name, "timestamp": datetime.now(timezone.utc).isoformat(), "nodes": build()}
     with _control_lock:
         _apply(request, control)
+        faults = {n: "sensor_fault" if p.get("sensor_fault") else "disconnect"
+                  for n, p in control["nodes"].items() if p.get("sensor_fault") or p.get("disconnected")}
+        only_faults = name in ("node1_dropout", "sensor_dropout", "node2_stale", "telemetry_stale")
+        _note(None if name in _NEUTRAL or only_faults else ALIASES.get(name, name), faults, clear=True)
     logger.info("Simulated bench set to '%s'", name)
     return {"status": "activated", "scenario": name, "control": control}
 
@@ -122,5 +159,6 @@ def control_showcase_node(request: Request, node_id: str, action: str):
     }
     with _control_lock:
         _apply(request, control)
+        _note(faults={t: None if action in ("reconnect", "resume") else action for t in targets})
     logger.info("Simulated node %s: %s", node_id, action)
     return {"status": "applied", "node_id": node_id, "action": action, "control": control}
