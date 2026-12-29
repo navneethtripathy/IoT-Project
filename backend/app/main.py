@@ -842,6 +842,9 @@ def get_services_status():
     # 4. Simulator health via ingestion stats & node freshness
     ing_health = ingestion.get_health() if ingestion else {}
     msg_count = ing_health.get("stats", {}).get("messages_valid", 0)
+    # Receiving means now, not at some point since the start.
+    receiving = bool(ingestion) and any(
+        r.freshness_state.value == "fresh" for r in ingestion.get_all_node_freshness())
     db_stats = storage.get_database_stats() if storage else {}
 
     return {
@@ -878,7 +881,7 @@ def get_services_status():
                 "editor_url": f"{config.NODERED_URL}/",
             },
             "simulator": {
-                "status": "active" if (simulator is not None or msg_count > 0) else "idle",
+                "status": "active" if receiving else "idle",
                 "internal_fallback_running": simulator is not None,
                 "valid_messages_ingested": msg_count,
             },

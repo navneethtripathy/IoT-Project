@@ -35,8 +35,10 @@ CHOICES: list[dict[str, Any]] = [
     {
         "id": "drains_200", "kind": "measure", "name": "Drains carry twice as much",
         "change": {"drainage_efficiency_pct": ("scale", 2.0)},
-        "why": "The same effect as above, taken further, to show whether the benefit keeps growing.",
-        "limits": "As above. Doubling the rate is a test value, not a design.",
+        "why": "More drainage shortens the time that rain outruns it. Compared with the smaller increase, this shows "
+               "whether the benefit keeps growing.",
+        "limits": "Doubling the rate is a test value, not a design. The model has no pipes, so it cannot say which "
+                  "drains to enlarge, and it assumes they have somewhere to discharge.",
     },
     {
         "id": "soak_10", "kind": "measure", "name": "Ground soaks up 10 mm/h more",
@@ -50,7 +52,8 @@ CHOICES: list[dict[str, Any]] = [
         "id": "drains_soak", "kind": "measure", "name": "Twice the drainage and 10 mm/h more soaking",
         "change": {"drainage_efficiency_pct": ("scale", 2.0), "infiltration_rate_mm_hr": ("add", 10.0)},
         "why": "Drains act on paved land and soil on unpaved land, so together they cover more of the city.",
-        "limits": "The limits of both apply.",
+        "limits": "The model has no pipes, gradients or outfalls, and its soil never fills up. Real drains and real soil "
+                  "would both do less than this in a long storm.",
     },
     {
         "id": "drains_blocked", "kind": "assumption", "name": "Drains choked to a quarter",
