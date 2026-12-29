@@ -18,7 +18,7 @@ const CUT = { start: -Math.PI * 0.08, open: Math.PI * 0.58 }; // the wedge remov
 const G = 981;
 
 export class Rig3D {
-  static async create(node, tanks, opts) { await load(); return new Rig3D(node, tanks, opts); }
+  static async create(node, tanks, opts) { if (!document.createElement('canvas').getContext('webgl')) throw new Error('no WebGL'); await load(); return new Rig3D(node, tanks, opts); }
 
   constructor(node, tanks, { onSelect = () => {}, onLost = () => {} } = {}) {
     const T = window.THREE;
