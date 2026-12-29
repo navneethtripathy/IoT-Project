@@ -30,7 +30,7 @@ export const GUIDES = {
     name: 'Normal operation', length: '1 minute', bench: true,
     about: 'How the twin follows its readings when nothing is wrong.',
     steps: [
-      { title: 'Set the bench to design conditions', route: '/#twin', target: '.rig', enter: bench('normal'), text: 'Both simulated tanks are set to 30 % full, with design inflow and clear outlets. The next readings carry the new level.', live: both, until: (s) => s.every((t) => t.sync_state === 'synced' && Math.abs(t.estimated_level_pct - 30) < 4 && Math.abs(t.last_innovation_cm ?? 9) < 1.5), wait: 'Waiting for the twins to settle on the new readings' },
+      { title: 'Set the bench to design conditions', route: '/#twin', target: '.rig', enter: bench('normal'), after: 15, text: 'Both simulated tanks are set to 30 % full, with design inflow and clear outlets. The next readings carry the new level.', live: both, until: (s) => s.every((t) => t.sync_state === 'synced' && Math.abs(t.estimated_level_pct - 30) < 4 && Math.abs(t.last_innovation_cm ?? 9) < 1.5), wait: 'Waiting for the twins to settle on the new readings' },
       { title: 'The twin follows', route: '/#twin', target: '.hist', text: 'Dots are readings with sensor noise. The blue line is the estimate, which weighs each reading against what the water balance expects. The dashed line is the forecast.', live: (s) => s.map((t) => `${t.short_name}: last reading ${duration(t.reading_age_sec)} ago, off by ${num(Math.abs(t.last_innovation_cm ?? 0), 2)} cm from what the twin expected`).join('. ') },
     ],
   },
@@ -50,7 +50,7 @@ export const GUIDES = {
       { title: 'Open the inflow', route: '/#home', target: '.mc-tanks', enter: bench('overflow'), text: 'Both tanks start at 62 %, below the warning level, and take in 2.6 times their design inflow. The forecast now shows when each alarm level will be reached.', live: both, until: (s) => s.some((t) => t.estimated_level_pct >= 60 && t.estimated_level_pct < 90), wait: 'Waiting for the readings to show the new level' },
       { title: 'Warning at 70 %', route: '/#home', target: '.mc-tanks', text: 'Compare the time the forecast gave with what happens.', live: both, until: (s) => s.some((t) => t.estimated_level_pct >= 70), wait: 'Waiting for a tank to reach 70 %' },
       { title: 'Critical at 85 %', route: '/#home', target: '.mc-attention', text: 'The alarm is raised by the ingestion service from the readings, and listed under what needs attention.', live: both, until: (s) => s.some((t) => t.estimated_level_pct >= 85), wait: 'Waiting for a tank to reach 85 %' },
-      { title: 'Over the rim', route: '/#twin', target: '.rig', text: 'At the rim the level cannot rise further. The surplus leaves as overflow and is counted in the water balance.', live: (s) => s.map((t) => `${t.short_name}: ${num((t.water_balance?.overflow_cm3 ?? 0) / 1000, 2)} L spilled`).join('. '), until: (s) => s.some((t) => t.estimated_level_pct >= 99.5), wait: 'Waiting for the first water over the rim' },
+      { title: 'Over the rim', route: '/#twin', target: '.rig', text: 'At the rim the level cannot rise further. The surplus leaves as overflow and is counted in the water balance.', live: (s, first) => s.map((t, i) => `${t.short_name}: ${num((spilled(t) - spilled(first[i])) / 1000, 2)} L over the rim in this step`).join('. '), until: (s, first) => s.some((t, i) => spilled(t) - spilled(first[i]) > 100), wait: 'Waiting for the first water over the rim' },
     ],
   },
   michaung: {
@@ -72,6 +72,8 @@ export const GUIDES = {
     ],
   },
 };
+// Counted since the server started, so a step compares it with its own beginning.
+const spilled = (t) => t.water_balance?.overflow_cm3 ?? 0;
 export const DEMOS = Object.keys(GUIDES).filter((k) => k !== 'tour');
 
 let timer = null;
@@ -151,13 +153,17 @@ async function show() {
   const next = dock.querySelector('.next');
   const label = next.textContent;
   let done = false;
+  const began = Date.now();
+  let first = null;
   const tick = async () => {
     try {
       const { tanks } = await api('/api/twin/state');
+      first ??= tanks;
       const more = s.extra ? await s.extra() : '';
       if (mine !== turn) return;
-      dock.querySelector('.guide-live').textContent = [s.live?.(tanks), more].filter(Boolean).join('. ').replace('..', '.');
-      done ||= !s.until || s.until(tanks);
+      dock.querySelector('.guide-live').textContent = [s.live?.(tanks, first), more].filter(Boolean).join('. ').replace('..', '.');
+      // `after`: seconds a new bench level needs to reach the twin, which confirms a jump with three readings.
+      done ||= !s.until || (Date.now() - began >= (s.after || 0) * 1000 && s.until(tanks, first));
       dock.querySelector('.guide-wait').textContent = done ? '' : s.wait;
       next.textContent = done ? label : 'Skip ahead';
       next.classList.toggle('primary', done);
