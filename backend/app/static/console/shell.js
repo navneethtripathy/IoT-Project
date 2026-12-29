@@ -61,7 +61,7 @@ export function mountShell(page) {
   bar.innerHTML = `<div class="bar-in"><a class="brand" href="/#home"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 3v18h16V3" fill="none" stroke="var(--ink-2)" stroke-width="2"/><path d="M6 12h12v7H6z" fill="var(--water)"/></svg>CivicTwin-R</a>
     <nav class="nav" aria-label="Main">${Object.entries(SECTIONS).map(([id, [name, pages]]) => `<a href="${pages[0][1]}" data-section="${id}">${esc(name)}</a>`).join('')}</nav>
     <div class="bar-end"><div class="seg level-switch" role="group" aria-label="Detail level"><button type="button" data-level-set="overview">Overview</button><button type="button" data-level-set="engineering">Engineering</button></div>
-    <a class="link-state" href="/#system" role="status"></a></div></div>
+    <a class="link-state" href="/#system"></a></div></div>
     <nav class="subnav" aria-label="Section" hidden></nav>
     <div class="bench-strip" role="status" hidden><div class="bar-in"><span></span><button type="button" class="text">Return to normal</button></div></div>`;
   setPage(page);

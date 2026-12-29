@@ -22,7 +22,7 @@ export class TankDrawing {
     for (let c = 0; c <= H; c += 10) scale += `<line x1="${L - 10}" x2="${L - 4}" y1="${y(c)}" y2="${y(c)}" stroke="var(--rule-strong)"/><text x="${L - 14}" y="${y(c) + 4}" text-anchor="end">${c}</text>`;
     const mark = (cm, color, label) => `<line x1="${L}" x2="${R + 8}" y1="${y(cm)}" y2="${y(cm)}" stroke="${color}" stroke-width="1"/><text x="${R + 12}" y="${y(cm) + 4}">${label}</text>`;
     node.classList.add('drawing');
-    node.innerHTML = `<svg viewBox="0 0 300 408" role="img" aria-label="">
+    node.innerHTML = `<svg viewBox="0 0 300 408" role="${onDrag ? 'group' : 'img'}" aria-label="">
       <text x="${L - 14}" y="${rim - 12}" text-anchor="end">cm</text>${scale}
       <g class="probe-g">
         <line class="beam" x1="${CX - 3}" x2="${CX - 9}" y1="${probe + 8}" y2="${rim}"/>
