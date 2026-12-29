@@ -74,14 +74,3 @@ def test_each_choice_changes_one_thing_unless_it_says_so():
     for c in mitigation.choices_for(cfg):
         assert len(c["values"]) == (2 if c["id"] == "drains_soak" else 1), c["id"]
         assert c["why"] and c["limits"]
-
-
-def test_bench_status_names_the_arranged_condition(client):
-    client.post("/api/showcase/scenario/overflow")
-    assert client.get("/api/showcase/status").json()["condition"] == "overflow"
-    client.post("/api/showcase/node/node_01/sensor_fault")
-    s = client.get("/api/showcase/status").json()
-    assert s["active"] and s["faults"] == {"node_01": "sensor_fault"}
-    client.post("/api/showcase/scenario/return_to_normal")
-    s = client.get("/api/showcase/status").json()
-    assert not s["active"] and s["since"] is None

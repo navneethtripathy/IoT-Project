@@ -13,6 +13,7 @@ import logging
 import os
 import tempfile
 import threading
+import time
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/api/showcase", tags=["simulated bench"])
 
 SIMULATOR_CONTROL_FILE = config._PROJECT_ROOT / ".run" / "simulator_control.json"
 _control_lock = threading.Lock()
+KEPT_COMMANDS = 20
 
 _RUNNING = {"paused": False, "disconnected": False, "network_down": False, "sensor_fault": False}
 
@@ -87,10 +89,17 @@ def _apply(request: Request, control: dict) -> None:
                 internal.nodes[node_id].apply_control(params)
         return
     SIMULATOR_CONTROL_FILE.parent.mkdir(parents=True, exist_ok=True)
+    # The file keeps the latest commands, not just the last one, because two can arrive within one poll.
+    try:
+        recent = json.loads(SIMULATOR_CONTROL_FILE.read_text())["commands"]
+    except (OSError, ValueError, KeyError, TypeError):
+        recent = []
+    last = recent[-1]["id"] if recent else 0
+    recent.append({**control, "id": max(time.time_ns(), last + 1)})
     # Replace atomically: the simulator polls this file and must never read half of it.
     fd, tmp = tempfile.mkstemp(dir=SIMULATOR_CONTROL_FILE.parent, suffix=".tmp")
     with os.fdopen(fd, "w") as f:
-        json.dump(control, f, indent=2)
+        json.dump({"commands": recent[-KEPT_COMMANDS:]}, f, indent=2)
     os.chmod(tmp, 0o644)  # mkstemp makes it private, but in Docker the simulator is another user
     os.replace(tmp, SIMULATOR_CONTROL_FILE)
 

@@ -79,7 +79,7 @@ class MultiNodeMqttSimulator:
 
         self.nodes = create_nodes(seed, _initial_sequence_for_node)
         # Commands left over from an earlier run do not apply to this one.
-        self._control_seen = CONTROL_FILE.stat().st_mtime_ns if CONTROL_FILE.exists() else None
+        self._control_seen = max((c["id"] for c in self._commands()), default=0)
         self._last_alert = dict.fromkeys(self.nodes, "normal")
         self._lock = threading.Lock()
         self.prefix = config.MQTT_TOPIC_PREFIX
@@ -115,25 +115,27 @@ class MultiNodeMqttSimulator:
         self.connected = False
         logger.warning("Simulator disconnected from MQTT broker (rc=%s)", reason_code)
 
-    def read_control_file(self):
-        """Reads interactive control instructions written by the showcase dashboard."""
+    @staticmethod
+    def _commands() -> list[dict]:
+        """Recent commands from the operator interface, oldest first."""
         try:
-            changed_at = CONTROL_FILE.stat().st_mtime_ns
-        except OSError:
-            return
-        if changed_at == self._control_seen:
-            return
-        self._control_seen = changed_at
-        try:
-            with open(CONTROL_FILE, "r") as f:
-                data = json.load(f)
+            return json.loads(CONTROL_FILE.read_text())["commands"]
+        except FileNotFoundError:
+            return []
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            logger.warning("Control file ignored: %s", e)
+            return []
 
+    def read_control_file(self):
+        """Applies every command not seen yet, in order: several may arrive between two polls."""
+        for command in self._commands():
+            if command["id"] <= self._control_seen:
+                continue
+            self._control_seen = command["id"]
             with self._lock:
-                for node_id, params in data.get("nodes", {}).items():
+                for node_id, params in command["nodes"].items():
                     if node_id in self.nodes:
                         self.nodes[node_id].apply_control(params)
-        except Exception as e:
-            logger.warning("Control file ignored: %s", e)
 
     def start(self):
         self.running = True
