@@ -13,7 +13,7 @@ export function mount(root) {
   let disposed = false;
   const charts = [];
   const chart = (node, o) => { const c = new Chart(node, o); charts.push(c); return c; };
-  root.innerHTML = `<div class="head"><div><h1>Validation</h1><p>How far the twin is from the readings, how well it fills gaps, and how to calibrate it to a real outlet.</p></div></div>
+  root.innerHTML = `<div class="head"><div><h1>Accuracy and calibration</h1><p>How far the twin is from the readings, how well it fills gaps, and how to calibrate it to a real outlet.</p></div></div>
     <section class="live" style="margin-top:0"><p class="msg">Loading live accuracy…</p></section>
     <section class="block"><header><div><h2>Model run against stored readings</h2><p>The model starts from one reading and runs freely over the latest unbroken stretch, without seeing the later readings.</p></div><button type="button" class="again">Score again</button></header><div class="two free"></div></section>
     <section class="block bench"><p class="msg">Loading benchmark…</p></section>

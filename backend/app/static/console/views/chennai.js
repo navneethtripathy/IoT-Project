@@ -20,8 +20,9 @@ export function mount(root) {
       const n = d.records.length;
       $('.storm').innerHTML = `<header style="margin-bottom:16px"><h2>${esc(d.event_name)}</h2><p class="muted">${num(d.cumulative_mm)} mm in ${n} hours, peaking at ${num(d.peak_hourly_mm_hr)} mm in one hour. ${esc(d.provenance)}.</p></header>
         <div class="two"><div class="h"></div><div class="t"></div></div>
-        <h3 style="margin-top:28px">Replay into the pipeline</h3><p class="note">Sends the storm hour by hour through ingestion as its own zone, marked as historical replay. It does not touch the tank readings.</p>
-        <div class="row" style="margin-top:12px"><button type="button" data-r="start?interval_sec=0.5">Start</button><button type="button" data-r="step">One hour</button><button type="button" data-r="stop">Stop</button><button type="button" data-r="reset">Reset</button><span class="muted rs" role="status"></span></div>`;
+        <div class="row" style="margin-top:20px"><a class="button" href="/urban-twin?preset=michaung_replay&play=1">Watch the storm in the flood model</a></div>
+        <div class="eng"><h3 style="margin-top:28px">Replay into the telemetry pipeline</h3><p class="note">Sends the storm hour by hour through ingestion as its own zone, marked as historical replay. It does not touch the tank readings.</p>
+        <div class="row" style="margin-top:12px"><button type="button" data-r="start?interval_sec=0.5">Start</button><button type="button" data-r="step">One hour</button><button type="button" data-r="stop">Stop</button><button type="button" data-r="reset">Reset</button><span class="muted rs" role="status"></span></div></div>`;
       const x = (label) => ({ min: -0.5, max: n - 0.5, label, ticks: [0, 24, 48, 72, 96, 120], format: day, tipFormat: when });
       const a = new Chart($('.h'), { height: 220 });
       a.update({ label: 'Hourly rainfall', caption: 'Rain per hour', x: x('local time'), y: { min: 0, max: 30, label: 'mm', unit: 'mm' }, series: [{ name: 'Rain in the hour', kind: 'bar', color: 'var(--water)', points: d.records.map((r, i) => [i, r.hourly_precipitation_mm]) }] });

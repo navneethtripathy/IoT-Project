@@ -4,15 +4,17 @@ export class ApiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, signal } = {}) {
   let res;
   try {
     res = await fetch(path, {
       method,
+      signal,
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
-  } catch {
+  } catch (err) {
+    if (err.name === 'AbortError') throw err;
     throw new ApiError('The CivicTwin-R server is not reachable.', 0);
   }
   const data = await res.json().catch(() => null);

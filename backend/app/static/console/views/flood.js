@@ -8,7 +8,7 @@ const SWEEPS = {
   initial_depth_m: ['Water already standing, m', 0, 1],
 };
 
-export function mount(root) {
+export function mount(root, params) {
   let disposed = false;
   const charts = [];
   root.innerHTML = '<p class="msg">Loading scenarios…</p>';
@@ -19,12 +19,12 @@ export function mount(root) {
   })();
 
   function build(list) {
-    root.innerHTML = `<div class="head"><div><h1>Flood model</h1><p>Shallow-water runs over the terrain of south Chennai on a 150 m grid. Good for comparing scenarios and spotting low ground; not for the depth at one building.</p></div><a class="button map" href="/urban-twin">Open on the map</a></div>
+    root.innerHTML = `<div class="head"><div><h1>Model results</h1><p>Shallow-water runs over the terrain of south Chennai on a 150 m grid. Good for comparing scenarios and spotting low ground; not for the depth at one building. The depths have not been checked against surveyed floods, and nothing here shows flooding now.</p></div><div class="row"><a class="button help" href="#mitigation">What could help</a><a class="button map" href="/urban-twin">Open on the map</a></div></div>
       <div class="scroll"><table class="pickable"><caption>Select a scenario to run it</caption><thead><tr><th>Scenario</th><th class="num">Rain, mm/h</th><th class="num">Hours</th><th class="num">Drainage, %</th><th class="num">Reservoir release, cusecs</th></tr></thead><tbody>${list.map((s) => `<tr class="pick" data-id="${esc(s.id)}" aria-selected="false"><th><button type="button" class="text" style="color:var(--ink);text-align:left;white-space:normal">${esc(s.name)}</button></th><td class="num">${s.id === 'michaung_replay' ? 'as recorded' : num(s.rainfall_intensity_mm_hr, 0)}</td><td class="num">${num(s.duration_hours, 0)}</td><td class="num">${num(s.drainage_efficiency_pct, 0)}</td><td class="num">${num(s.chembarambakkam_discharge_cusecs, 0)}</td></tr>`).join('')}</tbody></table></div>
       <section class="block result"><p class="msg">Running the model…</p></section>
       <section class="block regions"><header><div><h2>By area</h2><p>Area under water deeper than the chosen depth, with the mapped buildings and roads in it.</p></div>
         <div class="row"><label class="sr" for="bt">Areas</label><select id="bt" style="width:auto"><option value="watersheds">Watersheds</option><option value="wards">Wards</option><option value="places">Known flooding spots</option></select><label class="sr" for="th">Depth threshold</label><select id="th" style="width:auto"><option value="0.05">Deeper than 5 cm</option><option value="0.15" selected>Deeper than 15 cm</option><option value="0.3">Deeper than 30 cm</option><option value="0.6">Deeper than 60 cm</option></select></div></header><div class="scroll areas"></div><button type="button" class="text more" style="margin-top:12px" hidden></button></section>
-      <section class="block"><header><div><h2>Sensitivity</h2><p>Runs the model several times, changing one input and holding the rest at the selected scenario.</p></div></header>
+      <section class="block eng"><header><div><h2>Sensitivity</h2><p>Runs the model several times, changing one input and holding the rest at the selected scenario.</p></div></header>
         <div class="split"><form class="stack sens"><label class="field"><span>Input to vary</span><select id="sp">${Object.entries(SWEEPS).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join('')}</select></label>
           <div class="row" style="flex-wrap:nowrap"><label class="field"><span>From</span><input type="number" id="s0" step="any"></label><label class="field"><span>To</span><input type="number" id="s1" step="any"></label></div>
           ${slider({ id: 'sn', label: 'Runs', min: 3, max: 9, step: 1, value: 5 })}<button type="submit" class="primary">Run sweep</button></form><div class="sens-out"><p class="note">Each run takes a second or more.</p></div></div></section>
@@ -38,9 +38,11 @@ export function mount(root) {
 
     async function run(id) {
       current = id;
+      try { localStorage.setItem('civictwin_scenario', id); } catch { /* not remembered */ }
       const mine = ++turn;
       root.querySelectorAll('.pick').forEach((r) => r.setAttribute('aria-selected', r.dataset.id === id));
       $('.result').classList.add('busy');
+      $('.help').href = `#mitigation?event=${encodeURIComponent(id)}`;
       $('.map').href = `/urban-twin?preset=${encodeURIComponent(id)}`;
       links();
       try {
@@ -122,7 +124,9 @@ export function mount(root) {
     root.querySelector('.pickable').addEventListener('click', (e) => { const id = e.target.closest('.pick')?.dataset.id; if (id) run(id); });
     $('#bt').addEventListener('change', areas);
     $('#th').addEventListener('change', areas);
-    run(list.some((s) => s.id === 'heavy_rainfall') ? 'heavy_rainfall' : list[0].id);
+    let want = params.get('scenario');
+    try { want ??= localStorage.getItem('civictwin_scenario'); } catch { /* default */ }
+    run((list.find((s) => s.id === want) || list.find((s) => s.id === 'heavy_rainfall') || list[0]).id);
   }
   return () => { disposed = true; charts.forEach((c) => c.destroy()); };
 }

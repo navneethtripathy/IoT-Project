@@ -18,7 +18,7 @@ export function mount(root) {
 
   function build(opts, tanks) {
     const rd = opts.rainfall_defaults;
-    root.innerHTML = `<div class="head"><div><h1>Scenarios</h1><p>Change the water supply, the outlets or the rain and see what both tanks would do. The dashed line is the same start at design inflow with clear outlets. Nothing here touches the bench.</p></div></div>
+    root.innerHTML = `<div class="head"><div><h1>What if</h1><p>A scenario simulation, separate from the live twin. Change the water supply, the outlets or the rain and see what both tanks would do. The dashed line is the same start at design inflow with clear outlets. Nothing here changes the bench or the live estimate.</p></div></div>
       <div class="split"><form class="stack">
         <label class="field"><span>Start from</span><select id="preset">${opts.presets.map((p) => `<option value="${esc(p.id)}" ${p.id === 'surge' ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}<option value="custom">Custom</option></select></label>
         <p class="small muted preset-note"></p>
