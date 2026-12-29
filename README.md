@@ -3,20 +3,32 @@
 [![CI](https://github.com/navneethtripathy/IoT-Project/actions/workflows/ci.yml/badge.svg)](https://github.com/navneethtripathy/IoT-Project/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A research digital twin for urban water, in two parts that never share data:
+A research platform for urban flooding, in two parts that never share data:
 
 - **Tank twin.** Two bench tanks with ultrasonic level sensors, each paired with a virtual tank that follows it live. When a sensor or the network fails, the twin keeps estimating the level from the water balance and states how uncertain it is.
 - **City model.** Chennai rainfall and reservoir records, and a shallow-water flood model over the terrain of south Chennai for comparing scenarios.
 
 > No physical sensor has been connected yet. Every reading shown so far comes from the simulated nodes in this repository. See [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
-![Tank twin](showcase/screenshots/01_tank_twin.png)
+| Section | What it answers |
+| :--- | :--- |
+| **Mission Control** | How are the tanks now, where are they heading, and does anything need attention? |
+| **Digital Twin** | What does the twin know, how sure is it, and what if the inflow or outlet changed? |
+| **Flood Intelligence** | Where does the flood model put water in south Chennai, and what stands in it? |
+| **Mitigation Studio** | Why does water stand after a storm, and which change to the model leaves less of it? |
+| **Emergency Preparedness** | Whom to call, what the authorities advise, and where the official warnings are. |
+
+Each page has an Overview and an Engineering level. A tour and five demonstrations start from Mission Control; they drive the simulated tanks or the flood model, nothing is prerecorded.
+
+![Mission Control](showcase/screenshots/00_mission_control.png)
 
 | | |
 | :---: | :---: |
+| ![Live twin in three dimensions](showcase/screenshots/01_tank_twin.png)<br>The bench in 3D, drawn to scale from the live state | ![Mitigation Studio](showcase/screenshots/10_mitigation_studio.png)<br>Mitigation options run against the same storm |
 | ![A sensor fault: the twin estimates through the gap](showcase/screenshots/02_sensor_fault.png)<br>Sensor fault, estimated through | ![What-if scenarios](showcase/screenshots/03_scenarios.png)<br>What-if scenarios from the live state |
 | ![Validation](showcase/screenshots/04_validation.png)<br>Measured against estimated | ![Rainfall and reservoirs](showcase/screenshots/05_rainfall_and_reservoirs.png)<br>Historical rainfall and reservoirs |
 | ![City map](showcase/screenshots/07_city_map.png)<br>Flood model on the city map | ![Scenario comparison](showcase/screenshots/08_scenario_comparison.png)<br>Two scenarios compared |
+| ![Emergency Preparedness](showcase/screenshots/11_emergency.png)<br>Official numbers and guidance, with sources | ![System](showcase/screenshots/12_system.png)<br>The path of a reading, with the state of each part |
 
 ## Run it
 
@@ -38,7 +50,7 @@ docker compose --profile simulator up -d --build
 
 | Address | What it is |
 | :--- | :--- |
-| <http://127.0.0.1:8000/> | Tank twin, scenarios, validation, rainfall, flood model, system status |
+| <http://127.0.0.1:8000/> | Everything except the map |
 | <http://127.0.0.1:8000/urban-twin> | City map |
 | <http://127.0.0.1:8000/docs> | REST API reference |
 | <http://127.0.0.1:1880/ui/> | Node-RED dashboard |
@@ -95,13 +107,13 @@ A mass balance that guesses its inflow does not beat simple methods. Estimating 
 
 ```text
 backend/          FastAPI app, MQTT ingestion, storage, twin service, node simulator
-  app/static/     Interface (plain ES modules, no build step, no external requests)
-digital_twin/     Tank model, live filter, scenarios, terrain flood model, exposure, reports
+  app/static/     Interface (plain ES modules, no build step, nothing loaded from other hosts)
+digital_twin/     Tank model, live filter, scenarios, terrain flood model, mitigation, exposure, reports
   tanks.json      Tank geometry, calibration and sensor mounting: the one place to change it
 experiments/      Reproducible benchmarks, written to results/
 firmware/         ESP32 node and Wokwi circuit
 mqtt/ nodered/    Broker configurations and dashboard flows
-data/             Chennai rainfall, reservoir and map data, with provenance
+data/             Chennai rainfall, reservoir and map data and the emergency directory, with provenance
 scripts/          Setup, start, stop, checks, data preparation
 tests/            Unit, numerical, API, firmware logic and integration tests
 reports/          Dated engineering reports, kept as written

@@ -13,4 +13,6 @@
 9. **Full tank.** While a tank is within three standard deviations of sensor noise of its rim, its level says nothing about the flow, so leaks and blocked outlets are not diagnosed there.
 10. **Limits of the tank twin.** Accuracy figures come from a simulated tank built on the same equation as the twin, with noise and parameter errors added, so a real tank will do worse. Without an inflow meter, the twin's advantage over holding the last value has almost gone after five minutes without readings.
 11. **Rain sensor.** The analog pad reports how wet it is on an uncalibrated 0 to 100 scale. It is not a rain depth or rate.
-11. **Local use.** The API and Node-RED have no login and should not be reachable from other networks. See `SECURITY.md`.
+12. **Mitigation Studio.** It compares runs of the same uncalibrated model. Drainage is one removal rate for the whole city, so the studio can say that more drainage would leave less water, not which drain, at what cost, or whether it can be built. Retention ponds, pipes, pumps and real reservoir operation are outside the model.
+13. **Emergency Preparedness.** The numbers and advice are copied from official sources on the date shown and can go out of date; after 180 days the page asks for a new check. The optional alert check reads only the latest 100 alerts for all of India, so an older alert that is still valid can be missing. No result there is an all-clear.
+14. **Local use.** The API and Node-RED have no login and should not be reachable from other networks. See `SECURITY.md`.

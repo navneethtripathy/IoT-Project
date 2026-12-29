@@ -79,8 +79,10 @@ Each tank follows one kind of feed at a time, `simulated` or `physical` (`backen
 | Component | URL / Address | Function |
 | :--- | :--- | :--- |
 | Primary 3D Urban Twin | `http://127.0.0.1:8000/urban-twin` | Interactive MapLibre 3D terrain, comparison swipe & scenario studio |
-| Interface | `http://127.0.0.1:8000/` | Tank twin, scenarios, validation, rainfall, flood model, system |
+| Interface | `http://127.0.0.1:8000/` | The five sections and System |
 | Tank twin API | `/api/twin/state`, `/{tank}/history`, `/forecast`, `/gaps`, `/calibration`, `/scenario` | Live twin |
+| Mitigation API | `/api/mitigation/options`, `/run` | Runs one storm with one assumption changed and explains the difference |
+| Emergency API | `/api/emergency`, `POST /alerts/check` | Attributed directory; official alerts from NDMA SACHET, only when asked |
 | Urban API Endpoints | `/api/urban/exposure`, `/neighbourhoods`, `/sensitivity`, `/report/pdf` | Spatial exposure, watershed/ward rollups, sweeps & A4 dossiers |
 | Live Service Probes | `http://127.0.0.1:8000/api/services/status` | Real TCP/HTTP/DB health JSON for UI & verification |
 | OpenAPI / Swagger UI | `http://127.0.0.1:8000/docs` | Full interactive REST documentation |
@@ -88,6 +90,8 @@ Each tank follows one kind of feed at a time, `simulated` or `physical` (`backen
 | Node-RED Dashboard | `http://127.0.0.1:1880/ui/` | Secondary MQTT operational dashboard (flow editor at `/`) |
 | Mosquitto MQTT | `tcp://127.0.0.1:1883` | Local MQTT message broker |
 
-The interface is plain ES modules in `backend/app/static/console/` with one file per view. It loads nothing from other hosts and polls the API; no build step.
+The interface is plain ES modules in `backend/app/static/console/` with one file per view. `shell.js` draws the header shared with the city map, `guide.js` holds the tour and the demonstrations, and `rig3d.js` draws the tanks from the dimensions in `tanks.json` and the state the API returns. It holds no model of its own. Pages load nothing from other hosts and poll the API; no build step.
+
+The server makes one kind of outside request, and only when a person presses *Check official alerts*: `backend/app/sachet.py` reads the public CAP feed of NDMA SACHET, sending the ETag of files it already holds as their integration guide requires. Everything else works offline.
 
 On start the twin replays the last hour of stored readings, so a short API restart resumes where it left off and the downtime becomes a gap. After longer than an hour it starts again from the first new reading.

@@ -1,40 +1,43 @@
 # Demonstration
 
-About ten minutes. Start with `./scripts/showcase_start.sh`, wait for `./scripts/showcase_verify.sh` to pass, and let the nodes run for five minutes so the charts have history. Open <http://127.0.0.1:8000/> and, in another tab, <http://127.0.0.1:1880/ui/>.
+About twelve minutes. Start with `./scripts/showcase_start.sh`, wait for `./scripts/showcase_verify.sh` to pass, and let the nodes run for five minutes so the charts have history. Open <http://127.0.0.1:8000/>.
 
 Say this first: the readings come from simulated nodes. The path from MQTT onward is the one a real ESP32 will use, but no physical sensor has been connected.
 
-### 1. The twin follows the tank (2 min) — Tank twin
+*Take the tour* on Mission Control introduces the five sections in about a minute. *Demonstrations*, on the same page, run steps 1 to 5 below with a caption at each step. While one is active an amber strip says that the tanks are in an arranged condition; *Return to normal* ends it.
 
-- The blue level is the twin's estimate and the white line is the probe's reading.
-- Point out measured level, inflow, modelled outflow, rate of change and the level it will settle at. All come from `A dh/dt = Q_in − k√h`.
-- The ± figure is the twin's 95 % range.
+### 1. Normal operation (1 min) — Mission Control, Digital Twin
 
-### 2. The sensor fails (2 min) — Tank twin, fault controls
+- Mission Control gives level, direction and the time to the next alarm for both tanks.
+- In the 3D view, select a part to read it. The water is the twin's estimate and the pale ring on it is the 95 % range; the measured level is marked separately. *Drawing* shows the same values flat.
 
-- Start a sensor fault on tank 1. The status changes to *Estimating*, the range widens with time, and tank 2 carries on.
-- Restore it. The twin locks on again, and the gap is refilled using the readings on both sides of it. Recovered values are drawn in their own colour and never stored as measurements.
+### 2. The sensor fails and returns (1 min) — Digital Twin
 
-### 3. What if (1 min) — Scenarios
+- Tank 1 loses its echo. The state changes to *Estimating*, the range widens, and tank 2 carries on.
+- When it returns, the gap is refilled from the readings on both sides of it. Recovered values have their own colour and are never stored as measurements.
 
-- Run a surge or a blocked outlet from the tank's present level. The live twin is not touched. Read off when the warning (70 %) and critical (85 %) levels would be reached.
+### 3. Rising inflow and overflow (4 min) — Mission Control, Digital Twin
 
-### 4. How good is it (2 min) — Validation
+- Inflow goes to 2.6 times the design rate. Compare the forecast time to 70 % with what happens, then 85 %, then the rim.
 
-- Measured against estimated on the live record, then the benchmark, where the true level is known.
-- Twin 0.095 cm mean absolute error with an inflow meter, sensor alone 0.234 cm.
+### 4. Cyclone Michaung (2 min) — Flood Intelligence
+
+- Hourly rain from the ERA5 reanalysis, which is not a gauge record, drives the flood model through the wettest 24 hours.
+- The grid is 150 m and the depths have not been checked against surveys. It compares scenarios and shows low ground. It does not give the depth at one building.
+
+### 5. Comparing mitigation (2 min) — Mitigation Studio
+
+- One storm, why water stands after it, and every supported measure run against it. Read the *what the model leaves out* text aloud.
+
+### 6. How good is it (1 min) — Accuracy and calibration
+
+- Twin 0.095 cm mean absolute error with an inflow meter, sensor alone 0.234 cm, on a simulated tank whose true level is known.
 - Be open about the limit: after five minutes without readings or an inflow meter the twin is hardly better than holding the last value.
 
-### 5. Chennai (2 min) — Rainfall and reservoirs, Flood model, City map
+### 7. Underneath (1 min) — System, Emergency Preparedness
 
-- Gauge rainfall by sub-basin, five reservoirs, and the hourly rain of Cyclone Michaung from ERA5 reanalysis, which is not a gauge record.
-- Run *Heavy monsoon rainfall*, compare it with *Reduced drainage*, and open the map. The water balance is shown with every run.
-- The grid is 150 m. It compares scenarios and shows low ground. It does not give the depth at one building, and it has not been calibrated against surveyed flood depths.
-
-### 6. Underneath (1 min) — System, Node-RED
-
-- Services, message counts, rejected messages and stored records.
-- Node-RED reads the same broker independently of the API.
+- Select a part in the System diagram to see its state.
+- The emergency page comes from official sources, not from the model. *Check official alerts* is the only thing that needs the internet.
 
 ## Questions to expect
 
