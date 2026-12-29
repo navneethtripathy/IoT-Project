@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS tank_calibrations (
     num_samples INTEGER,
     is_active INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS operating_modes (
+    tank_id TEXT PRIMARY KEY,
+    mode TEXT NOT NULL,
+    since TEXT NOT NULL,
+    reason TEXT NOT NULL
+);
 """
 
 
@@ -101,6 +107,16 @@ class TwinStore:
                 "SELECT * FROM tank_calibrations WHERE tank_id = ? ORDER BY id DESC LIMIT ?", (tank_id, limit)
             )
             return [dict(r) for r in cur.fetchall()]
+
+    def save_mode(self, tank_id: str, mode: str, since: str, reason: str) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO operating_modes VALUES (?,?,?,?)",
+                               (tank_id, mode, since, reason))
+
+    def load_mode(self, tank_id: str) -> Optional[dict]:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM operating_modes WHERE tank_id = ?", (tank_id,)).fetchone()
+            return dict(row) if row else None
 
     def close(self) -> None:
         with self._lock:

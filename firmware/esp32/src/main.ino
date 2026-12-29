@@ -169,6 +169,7 @@ bool publishReading(const Reading &r) {
       alert["water_pct"] = serialized(String(r.levelPct, 2));
       alert["threshold"] = r.alert == Alert::Critical ? CRIT_THRESHOLD_PCT : WARN_THRESHOLD_PCT;
       alert["timestamp"] = stamp;
+      alert["source"] = DATA_SOURCE;
       publishBoth(NODE_TOPIC("/alerts"), ZONE_TOPIC("/alerts"), alert);
     }
   }
@@ -200,6 +201,7 @@ void publishStatus() {
   doc["buffered"] = outbox.size();
   doc["dropped"] = outbox.dropped();
   doc["sensor"] = SENSOR_TYPE_TAG;
+  doc["source"] = DATA_SOURCE;
   if (clockIsSet()) {
     char stamp[32];
     formatUtc(time(nullptr), stamp, sizeof(stamp));

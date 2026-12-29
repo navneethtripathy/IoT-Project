@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -54,7 +54,21 @@ class ScenarioSpec(BaseModel):
 def twin_state(request: Request):
     """Synchronised state of both tanks: measured, estimated, flows, water balance and diagnosis."""
     now = datetime.now(timezone.utc)
-    return {"as_of": now.isoformat(), "tanks": _service(request).manager.states(now)}
+    return {"as_of": now.isoformat(), "tanks": _service(request).states(now)}
+
+
+class ModeSpec(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["simulated", "physical"]
+
+
+@router.put("/{tank_id}/mode")
+def select_mode(request: Request, tank_id: str, spec: ModeSpec):
+    """
+    Chooses which feed a tank follows. Its estimate starts again, because the readings then describe a
+    different tank. Nothing is switched on or off at either node.
+    """
+    return _checked(request, tank_id).modes.select(tank_id, spec.mode)
 
 
 @router.get("/scenarios")

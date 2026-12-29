@@ -641,6 +641,11 @@ class LiveTwinManager:
             n += 1
         return n
 
+    def restart(self, tank_id: str) -> None:
+        """Forget one tank's state. Used when its readings start coming from a different tank or rig."""
+        with self._lock:
+            self._twins[tank_id] = TankTwin(self._tanks[tank_id], self._settings)
+
     def set_drainage_k(self, tank_id: str, k: float) -> None:
         with self._lock:
             self._twins[tank_id].model.drainage_k = k

@@ -191,6 +191,7 @@ class MultiNodeMqttSimulator:
                 "water_pct": reading["water_level_pct"],
                 "threshold": config.WATER_LEVEL_CRIT_PCT if state == "critical" else config.WATER_LEVEL_WARN_PCT,
                 "timestamp": reading["timestamp"],
+                "source": reading["source"],
             })
             self.client.publish(f"{self.prefix}/nodes/{node.node_id}/alerts", alert, qos=1)
             self.client.publish(f"{self.prefix}/zones/{node.zone_id}/alerts", alert, qos=1)

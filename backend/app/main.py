@@ -83,7 +83,8 @@ async def lifespan(app: FastAPI):
     app.state.twin = twin_service
 
     ingestion = IngestionService(
-        storage, tank_geometries={t.geometry.node_id: t.geometry for t in tanks.values()}
+        storage, tank_geometries={t.geometry.node_id: t.geometry for t in tanks.values()},
+        modes=twin_service.modes,
     )
     ingestion.add_callback(twin_service.on_record)
 

@@ -12,6 +12,7 @@ import math
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from backend.operating_mode import NOT_IN_USE, OperatingModes, feed_kind
 from backend.storage import StorageBackend
 from backend.twin_store import TwinStore
 from digital_twin import tank_scenarios as ts
@@ -38,7 +39,9 @@ class TwinService:
         self.store = store
         self._design_k = {d["tank_id"]: d["drainage_k"] for d in load_tank_definitions()}
         self.manager = LiveTwinManager(tanks, on_points=store.save_points)
-        self.on_record = self.manager.ingest
+        self.modes = OperatingModes({t.geometry.node_id: tank_id for tank_id, t in tanks.items()},
+                                    store.load_mode, store.save_mode)
+        self.modes.on_change(lambda tank_id, _mode: self.manager.restart(tank_id))
 
     def start(self, now: Optional[datetime] = None) -> None:
         """Load saved calibrations, then replay recent telemetry so a restart resumes where it left off."""
@@ -48,12 +51,25 @@ class TwinService:
             self.manager.set_drainage_k(tank_id, saved["drainage_k"] if saved else self._design_k[tank_id])
             rows = self.storage.query_latest(tank.geometry.node_id, limit=RESTORE_MAX_ROWS)
             cutoff = (now - RESTORE_WINDOW).isoformat()
-            recent = [r for r in reversed(rows) if (r.get("event_timestamp") or "") >= cutoff]
+            mode = self.modes.mode(tank_id)
+            recent = [r for r in reversed(rows)
+                      if (r.get("event_timestamp") or "") >= cutoff
+                      and NOT_IN_USE not in (r.get("quality_flags") or "")
+                      and mode in (None, feed_kind(r.get("source")))]
             n = self.manager.restore(tank_id, recent)
             logger.info("Twin %s restored from %d stored readings", tank_id, n)
 
     def close(self) -> None:
         self.store.close()
+
+    def on_record(self, record) -> None:
+        if NOT_IN_USE not in record.quality_flags:
+            self.manager.ingest(record)
+
+    # ── state ────────────────────────────────────────────────────────────
+
+    def states(self, now: datetime) -> list[dict]:
+        return [{**s, "operating_mode": self.modes.describe(s["tank_id"])} for s in self.manager.states(now)]
 
     # ── calibration ──────────────────────────────────────────────────────
 

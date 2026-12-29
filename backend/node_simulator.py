@@ -151,6 +151,7 @@ class SimulatedNode:
             "sequence": self.sequence,
             "alert_state": self.evaluator.current_state.value,
             "heap_free": 0,
+            "source": "PYTHON_SIMULATED",
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 

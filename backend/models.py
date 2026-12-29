@@ -267,8 +267,14 @@ class NodeStatusPayload(BaseModel):
     sequence: int = 0
     alert_state: str = "normal"
     heap_free: int = 0
+    source: Optional[DataSource] = None
     node_id: Optional[str] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _parse_source(cls, v):
+        return normalize_data_source(v)
 
     @field_validator("timestamp")
     @classmethod
@@ -287,7 +293,13 @@ class NodeAlertPayload(BaseModel):
     alert_level: AlertLevel = AlertLevel.NORMAL
     water_pct: float = 0.0
     threshold: float = 70.0
+    source: Optional[DataSource] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _parse_source(cls, v):
+        return normalize_data_source(v)
 
     @field_validator("timestamp")
     @classmethod
@@ -301,14 +313,14 @@ class NodeFreshnessReport(BaseModel):
     node_id: str
     zone_id: str
     freshness_state: FreshnessState
-    age_seconds: float
+    age_seconds: Optional[float] = None  # None: never heard from
     last_valid_timestamp: Optional[str] = None
     last_attempt_timestamp: Optional[str] = None
     water_level_cm: Optional[float] = None
     water_level_pct: Optional[float] = None
     alert_level: AlertLevel = AlertLevel.NORMAL
     sensor_status: SensorStatus = SensorStatus.VALID
-    source: DataSource = DataSource.PYTHON_SIMULATED
+    source: Optional[DataSource] = None
     connection_state: str = "online"
 
     @property
