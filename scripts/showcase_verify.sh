@@ -15,6 +15,11 @@ if [ -f ".env" ]; then
     set +a
 fi
 
+if [ -z "${VIRTUAL_ENV:-}" ] && [ -f .venv/bin/activate ]; then
+    # shellcheck disable=SC1091
+    source .venv/bin/activate
+fi
+
 API_HOST="${API_HOST:-127.0.0.1}"
 API_PORT="${API_PORT:-8000}"
 MQTT_PORT="${MQTT_BROKER_PORT:-1883}"
@@ -30,8 +35,14 @@ else
 fi
 
 if curl -sf "http://127.0.0.1:8086/health" | grep -q "pass"; then
-    INFLUX_COUNT=$(curl -sf "http://${API_HOST}:${API_PORT}/api/storage/influx/status" | python3 -c "import sys, json; print(json.load(sys.stdin).get('records_count', 0))" 2>/dev/null || echo "0")
-    echo "[PASS] InfluxDB 2.x: healthy on http://127.0.0.1:8086 (records: ${INFLUX_COUNT})"
+    curl -sf "http://${API_HOST}:${API_PORT}/api/storage/influx/status" | python3 -c "
+import sys, json
+s = json.load(sys.stdin)
+if s['connected']:
+    print(f\"[PASS] InfluxDB 2.x: accepts this project's token (records: {s['records_count']}, waiting: {s['pending']})\")
+else:
+    print(f\"[WARN] InfluxDB 2.x: running but not in use ({s.get('detail') or s['status']})\")
+" || echo "[WARN] InfluxDB 2.x: status unavailable"
 else
     echo "[WARN] InfluxDB 2.x: not responding on port 8086"
 fi
@@ -46,7 +57,7 @@ else
     FAILURES=$((FAILURES + 1))
 fi
 
-if curl -sf "http://${API_HOST}:${API_PORT}/urban-twin" | grep -q "Chennai 3D Urban Flood Digital Twin"; then
+if curl -sf "http://${API_HOST}:${API_PORT}/urban-twin" | grep -q "<title>City map"; then
     echo "[PASS] Urban Twin UI: /urban-twin OK"
 else
     echo "[FAIL] Urban Twin UI: /urban-twin check failed"

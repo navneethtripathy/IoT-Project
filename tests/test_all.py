@@ -884,7 +884,8 @@ class TestApiEndpoints:
 
         res_csv = api_client.get("/api/data/export?format=csv")
         assert res_csv.status_code == 200
-        assert res_csv.json()["status"] == "exported"
+        assert res_csv.headers["content-type"].startswith("text/csv")
+        assert "attachment" in res_csv.headers["content-disposition"]
 
 
 class TestProvenanceAndSensorVerification:

@@ -49,6 +49,9 @@ CORS_ORIGINS: list[str] = [
     if origin.strip()
 ]
 
+# Names the API answers to besides localhost and plain IP addresses; "backend" is the Docker service.
+ALLOWED_HOSTS: list[str] = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "backend").split(",") if h.strip()]
+
 # Digital Twin
 TWIN_TIME_STEP_SEC: float = float(os.getenv("TWIN_TIME_STEP_SEC", "5"))
 TWIN_DEFAULT_SCENARIO: str = os.getenv("TWIN_DEFAULT_SCENARIO", "normal")
@@ -57,6 +60,7 @@ ENABLE_INTERNAL_SIMULATOR: bool = os.getenv("ENABLE_INTERNAL_SIMULATOR", "false"
 
 # Node-RED
 NODERED_PORT: int = int(os.getenv("NODERED_PORT", "1880"))
+NODERED_URL: str = os.getenv("NODERED_URL", f"http://127.0.0.1:{NODERED_PORT}").rstrip("/")
 
 # Sensor Defaults
 SENSOR_MAX_DISTANCE_CM: float = 400.0

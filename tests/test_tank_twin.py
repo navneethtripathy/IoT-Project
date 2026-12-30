@@ -346,9 +346,22 @@ class TestRestApiExtensions:
         assert isinstance(data, dict)
 
     def test_tank_compare_endpoint(self, client):
+        # With no telemetry there is nothing to score, and the API must say so.
+        assert client.get("/api/tank/compare?tank_id=tank_01&limit=20").status_code == 409
+
+        from backend.app import main
+        start = datetime.now(timezone.utc) - timedelta(seconds=60)
+        for i in range(10):
+            level = 15.0 + 0.1 * i
+            main.ingestion.process_message({
+                "device_id": "node_01", "zone_id": "zone_01", "sequence": i + 1,
+                "timestamp": (start + timedelta(seconds=5 * i)).isoformat(),
+                "water_level_cm": level, "water_level_pct": 2 * level, "inflow_cm3_s": 25.0,
+            })
         resp = client.get("/api/tank/compare?tank_id=tank_01&limit=20")
         assert resp.status_code == 200
         data = resp.json()
+        assert data["physical_validation"].startswith("unavailable")
         assert "mae_cm" in data
         assert "rmse_cm" in data
         assert "sample_count" in data

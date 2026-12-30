@@ -26,7 +26,7 @@ class TestInfluxDBIntegration:
             assert resp.status == 200
             data = json.loads(resp.read().decode())
             assert data["status"] == "pass"
-            assert data["version"].startswith("2.")
+            assert data["version"].lstrip("v").startswith("2.")
 
     def test_influxdb_storage_is_healthy(self):
         """Verifies InfluxDBStorage client connection and health."""

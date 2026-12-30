@@ -34,7 +34,7 @@ DISCLAIMER = (
 class HorizonForecast:
     """Projected water level for a specific time horizon."""
 
-    horizon_minutes: int
+    horizon_minutes: float
     forecast_level_cm: float
     forecast_level_pct: float
     lower_bound_cm: float
@@ -85,7 +85,7 @@ class ForecastEvaluationResult:
     """Chronological evaluation metrics comparing model against naive baseline."""
 
     zone_id: str
-    horizon_minutes: int
+    horizon_minutes: float
     evaluated_points: int
     model_mae: float
     model_rmse: float
@@ -127,7 +127,7 @@ class BaselineForecaster:
         self,
         recent_levels_cm: list[float],
         container_height_cm: float,
-        horizon_minutes: int,
+        horizon_minutes: float,
         step_duration_minutes: float = 5.0 / 60.0,
     ) -> HorizonForecast:
         """
@@ -175,7 +175,8 @@ class BaselineForecaster:
         else:
             std_diff = 0.2
 
-        uncertainty_cm = 1.96 * std_diff * math.sqrt(max(1.0, horizon_minutes))
+        # std_diff is the spread of single-step changes, so it accumulates per step, not per minute.
+        uncertainty_cm = 1.96 * std_diff * math.sqrt(max(1.0, steps_ahead))
         lower_bound = max(0.0, forecast_level - uncertainty_cm)
         upper_bound = min(container_height_cm, forecast_level + uncertainty_cm)
 
@@ -211,14 +212,15 @@ class BaselineForecaster:
         container_height_cm: float,
         horizons_minutes: tuple[int, ...] = (15, 60, 180),
         base_timestamp: Optional[datetime] = None,
+        sample_interval_sec: float = 5.0,
     ) -> ZoneForecast:
-        """Produce multi-horizon forecast for a zone."""
+        """Produce multi-horizon forecast for a zone from equally spaced recent levels."""
         current_cm = recent_levels_cm[-1] if recent_levels_cm else 0.0
         current_pct = (current_cm / container_height_cm * 100.0) if container_height_cm > 0 else 0.0
         ts = base_timestamp or datetime.now(timezone.utc)
 
         horizons = [
-            self.predict(recent_levels_cm, container_height_cm, h)
+            self.predict(recent_levels_cm, container_height_cm, h, sample_interval_sec / 60.0)
             for h in horizons_minutes
         ]
 
@@ -238,17 +240,23 @@ def evaluate_forecaster_time_aware(
     train_ratio: float = 0.7,
     zone_id: str = "zone_eval",
     data_classification: str = "observed",
+    sample_interval_sec: float = 5.0,
 ) -> ForecastEvaluationResult:
     """
     Evaluates forecaster strictly forward-in-time without future-data leakage.
     Splits series into [0 : split_idx] for initial context and evaluates predictions
     on the remaining test segment.
+
+    The forecast horizon is horizon_steps * sample_interval_sec, so prediction and truth refer to
+    the same moment.
     """
+    step_min = sample_interval_sec / 60.0
+    horizon_min = round(horizon_steps * step_min, 3)
     n = len(series)
     if n < horizon_steps + 10:
         return ForecastEvaluationResult(
             zone_id=zone_id,
-            horizon_minutes=int(horizon_steps * 5),
+            horizon_minutes=horizon_min,
             evaluated_points=0,
             model_mae=0.0,
             model_rmse=0.0,
@@ -273,7 +281,8 @@ def evaluate_forecaster_time_aware(
         pred = model.predict(
             history,
             container_height_cm=container_height_cm,
-            horizon_minutes=int(horizon_steps * 5),
+            horizon_minutes=horizon_min,
+            step_duration_minutes=step_min,
         )
         model_errors.append(pred.forecast_level_cm - true_future)
 
@@ -294,7 +303,7 @@ def evaluate_forecaster_time_aware(
 
     return ForecastEvaluationResult(
         zone_id=zone_id,
-        horizon_minutes=int(horizon_steps * 5),
+        horizon_minutes=horizon_min,
         evaluated_points=count,
         model_mae=model_mae,
         model_rmse=model_rmse,

@@ -24,7 +24,7 @@
 |---|---|
 | `data/processed/chennai_arg_rainfall.csv` | 328 Automatic Rain Gauge rows across 13 Chennai subbasins (`mm` rainfall). **Contains no lat/lon columns**, so it is intentionally excluded from spatial point plotting and surfaced exclusively in non-spatial ARG basin analytics. |
 | `data/processed/chennai_reservoirs.csv` | WRD daily storage-capacity records (MCM, FTL, fill %) for Chennai's 5 major reservoirs (Chembarambakkam, Poondi, Red Hills, Cholavaram, Kannankottai Thervoy Kandigai). |
-| `data/raw/chennai_michaung_hourly_raw.json` & `data/processed/chennai_michaung_hourly.csv` | 144 hourly precipitation observations from Dec 2023 Cyclone Michaung (ERA5/IMD calibrated) driving historical spatial replay in `terrain_hydrology.py`. |
+| `data/raw/chennai_michaung_hourly_raw.json` & `data/processed/chennai_michaung_hourly.csv` | 144 hours of precipitation for Cyclone Michaung, December 2023, from the Open-Meteo archive (ERA5 reanalysis at one grid point, 13.08 N 80.27 E; not a gauge record and not calibrated to IMD) driving historical spatial replay in `terrain_hydrology.py`. |
 | `data/raw/cfm_dashboard_raw.json` | Raw CFM-DSS reference corpus snapshot (untouched). |
 
 ---

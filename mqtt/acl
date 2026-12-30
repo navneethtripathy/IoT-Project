@@ -1,0 +1,11 @@
+# Each node may publish only its own readings; the backend reads everything.
+user civictwin_backend
+topic readwrite civictwin/#
+
+user node_01
+topic write civictwin/v1/nodes/node_01/#
+topic write civictwin/v1/zones/zone_01/#
+
+user node_02
+topic write civictwin/v1/nodes/node_02/#
+topic write civictwin/v1/zones/zone_02/#

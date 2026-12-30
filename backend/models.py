@@ -10,7 +10,7 @@ import enum
 from datetime import datetime, timezone
 from typing import Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class SensorStatus(str, enum.Enum):
@@ -63,6 +63,10 @@ class ZoneType(str, enum.Enum):
     VIRTUAL = "virtual"
 
 
+def _as_utc(v: datetime) -> datetime:
+    return v.replace(tzinfo=timezone.utc) if v.tzinfo is None else v.astimezone(timezone.utc)
+
+
 def normalize_data_source(v) -> DataSource:
     """Normalize any string or enum value to the canonical DataSource enum."""
     if isinstance(v, DataSource):
@@ -103,10 +107,13 @@ def normalize_data_source(v) -> DataSource:
 class TelemetryMessage(BaseModel):
     """Canonical telemetry payload from a physical sensor, simulator, or digital twin."""
 
+    # NaN and infinity are valid JSON to Python's parser but never a valid measurement.
+    model_config = ConfigDict(allow_inf_nan=False)
+
     schema_version: str = "1.0"
     device_id: str = Field(..., min_length=1, max_length=64)
     zone_id: str = Field(..., min_length=1, max_length=64)
-    sequence: int = Field(..., ge=0)
+    sequence: int = Field(..., ge=0, le=2**63 - 1)  # SQLite integers are 64-bit
     timestamp: datetime
     distance_cm: Optional[float] = None
     water_level_cm: Optional[float] = None
@@ -127,8 +134,14 @@ class TelemetryMessage(BaseModel):
     @classmethod
     def _parse_timestamp(cls, v):
         if isinstance(v, str):
-            return datetime.fromisoformat(v.replace("Z", "+00:00"))
+            v = datetime.fromisoformat(v.replace("Z", "+00:00"))
         return v
+
+    @field_validator("timestamp")
+    @classmethod
+    def _timestamp_to_utc(cls, v: datetime) -> datetime:
+        # Stored timestamps are compared as text, so they must all share one offset.
+        return _as_utc(v)
 
     @field_validator("water_level_pct")
     @classmethod
@@ -245,6 +258,8 @@ class ExperimentSummary(BaseModel):
 class NodeStatusPayload(BaseModel):
     """Health/diagnostic heartbeat emitted by ESP32 or simulated sensor node."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
+
     device_id: str
     wifi: bool = True
     mqtt: bool = True
@@ -252,12 +267,25 @@ class NodeStatusPayload(BaseModel):
     sequence: int = 0
     alert_state: str = "normal"
     heap_free: int = 0
+    source: Optional[DataSource] = None
     node_id: Optional[str] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _parse_source(cls, v):
+        return normalize_data_source(v)
+
+    @field_validator("timestamp")
+    @classmethod
+    def _timestamp_to_utc(cls, v: datetime) -> datetime:
+        return _as_utc(v)
 
 
 class NodeAlertPayload(BaseModel):
     """Local edge-warning alert event emitted by ESP32 or simulated node."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     device_id: str
     node_id: Optional[str] = None
@@ -265,7 +293,18 @@ class NodeAlertPayload(BaseModel):
     alert_level: AlertLevel = AlertLevel.NORMAL
     water_pct: float = 0.0
     threshold: float = 70.0
+    source: Optional[DataSource] = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _parse_source(cls, v):
+        return normalize_data_source(v)
+
+    @field_validator("timestamp")
+    @classmethod
+    def _timestamp_to_utc(cls, v: datetime) -> datetime:
+        return _as_utc(v)
 
 
 class NodeFreshnessReport(BaseModel):
@@ -274,14 +313,14 @@ class NodeFreshnessReport(BaseModel):
     node_id: str
     zone_id: str
     freshness_state: FreshnessState
-    age_seconds: float
+    age_seconds: Optional[float] = None  # None: never heard from
     last_valid_timestamp: Optional[str] = None
     last_attempt_timestamp: Optional[str] = None
     water_level_cm: Optional[float] = None
     water_level_pct: Optional[float] = None
     alert_level: AlertLevel = AlertLevel.NORMAL
     sensor_status: SensorStatus = SensorStatus.VALID
-    source: DataSource = DataSource.PYTHON_SIMULATED
+    source: Optional[DataSource] = None
     connection_state: str = "online"
 
     @property

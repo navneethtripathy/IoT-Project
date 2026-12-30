@@ -1,6 +1,5 @@
 {
   "experiment": "CivicTwin-R Multi-Method Missing-Data Reconstruction Benchmark",
-  "evaluated_at": "2026-10-25T12:00:00Z",
   "seeds_evaluated": [
     42,
     101,

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import random
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
@@ -16,6 +17,11 @@ from typing import Optional
 logger = logging.getLogger("civictwin.twin.model")
 
 BASE_DT_SEC = 5.0
+
+
+def stable_hash(text: str) -> int:
+    """Process-independent hash. Built-in hash() is salted per run, which broke seeded repeatability."""
+    return zlib.crc32(text.encode("utf-8"))
 
 
 @dataclass
@@ -84,7 +90,7 @@ class ZoneModel:
 
     def __post_init__(self):
         self.current_level_cm = self.baseline_level_cm
-        self._rng = random.Random(hash(self.zone_id))
+        self._rng = random.Random(stable_hash(self.zone_id))
 
     def reset(self, seed: Optional[int] = None):
         self.current_level_cm = self.baseline_level_cm
@@ -174,7 +180,7 @@ class DigitalTwinEngine:
         return self._global_step
 
     def add_zone(self, zone: ZoneModel):
-        zone.reset(seed=self._seed + (hash(zone.zone_id) % 10000))
+        zone.reset(seed=self._seed + (stable_hash(zone.zone_id) % 10000))
         self._zones[zone.zone_id] = zone
         self._history[zone.zone_id] = []
 
@@ -185,7 +191,7 @@ class DigitalTwinEngine:
     def reset_all(self):
         self._global_step = 0
         for zone_id, zone in self._zones.items():
-            zone.reset(seed=self._seed + (hash(zone_id) % 10000))
+            zone.reset(seed=self._seed + (stable_hash(zone_id) % 10000))
             self._history[zone_id] = []
 
     def step_all(self, dt_sec: float = BASE_DT_SEC) -> list[ZoneReading]:

@@ -167,7 +167,58 @@ class TestUrbanRestAndOfflineAssets:
         assert "/static/vendor/maplibre-gl.js" in r_ui.text
         assert "cdn." not in r_ui.text and "unpkg.com" not in r_ui.text
 
-        r_sh = client.get("/showcase")
-        assert r_sh.status_code == 200
-        assert "/static/vendor/three.min.js" in r_sh.text
-        assert "cdn.tailwindcss.com" not in r_sh.text
+    def test_pages_load_only_local_files_that_exist(self, client):
+        """Walks both pages and every script, style and module they reference."""
+        import re
+
+        seen, queue = set(), ["/", "/showcase", "/urban-twin"]
+        while queue:
+            url = queue.pop()
+            if url in seen:
+                continue
+            seen.add(url)
+            r = client.get(url)
+            assert r.status_code == 200, url
+            if "/vendor/" in url or not re.search(r"text|javascript", r.headers["content-type"]):
+                continue
+            assert not re.search(r"""(?:src|href)=["']https?://|import\(?\s*["']https?://|url\(["']?https?://""", r.text), url
+            queue += re.findall(r"""["'(](/static/[^"')]+\.(?:js|css|woff2))""", r.text)
+            base = url.rsplit("/", 1)[0]
+            for rel in re.findall(r"""(?:from |import\()["'](\.{1,2}/[^"']+)["']""", r.text):
+                parts = (base + "/" + rel).split("/")
+                out: list[str] = []
+                for p in parts:
+                    if p == "..":
+                        out.pop()
+                    elif p != ".":
+                        out.append(p)
+                queue.append("/".join(out))
+        assert "/static/console/views/twin.js" in seen and "/static/vendor/three.min.js" in seen
+
+    def test_validation_tables_are_served(self, client):
+        body = client.get("/api/experiments/validation").json()
+        assert body["twin"]["tracking"]["metered"]["twin"]["mae_cm"] < body["twin"]["tracking"]["metered"]["raw_sensor"]["mae_cm"]
+        assert body["estimators"]["data_source"] == "SIMULATED VALIDATION"
+
+
+class TestScenarioIdentity:
+    """A result must always belong to the scenario it is labelled with."""
+
+    def test_modified_preset_does_not_replace_the_preset(self):
+        point = "/api/urban/point?lon=80.22&lat=12.98&scenario_id=normal"
+        with TestClient(app) as c:
+            before = c.get(point).json()
+            r = c.post("/api/urban/scenario", json={"scenario_id": "normal", "rainfall_intensity_mm_hr": 90, "duration_hours": 1})
+            assert r.json()["scenario"]["id"] == "normal_modified"
+            assert c.get(point).json() == before
+
+    def test_saved_scenario_cannot_share_a_preset_id(self):
+        assert terrain_engine._slugify("Heavy rainfall") == "saved_heavy_rainfall"
+        assert terrain_engine._slugify("My storm") == "my_storm"
+
+    def test_bad_numbers_and_far_points_are_client_errors(self):
+        with TestClient(app, raise_server_exceptions=False) as c:
+            for v in (None, "q", "nan", [1]):
+                assert c.post("/api/urban/scenario", json={"initial_depth_m": v}).status_code == 422, v
+            assert c.get("/api/urban/point?lon=-1&lat=-1").json()["in_computational_domain"] is False
+            assert c.get("/api/urban/point?lon=nan&lat=1").status_code == 422

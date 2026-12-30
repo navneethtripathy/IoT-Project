@@ -4,9 +4,9 @@
   "messages_sent": 300,
   "messages_received": 300,
   "delivery_rate": 1.0,
-  "mean_latency_ms": 0.0141,
-  "median_latency_ms": 0.0143,
-  "p95_latency_ms": 0.0203,
-  "max_latency_ms": 0.0266,
-  "min_latency_ms": 0.0072
+  "mean_latency_ms": 0.0189,
+  "median_latency_ms": 0.0176,
+  "p95_latency_ms": 0.0244,
+  "max_latency_ms": 0.0701,
+  "min_latency_ms": 0.0143
 }

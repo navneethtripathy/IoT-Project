@@ -17,6 +17,11 @@ if [ -f ".env" ]; then
     set +a
 fi
 
+if [ -z "${VIRTUAL_ENV:-}" ] && [ -f .venv/bin/activate ]; then
+    # shellcheck disable=SC1091
+    source .venv/bin/activate
+fi
+
 API_HOST="${API_HOST:-127.0.0.1}"
 API_PORT="${API_PORT:-8000}"
 MQTT_PORT="${MQTT_BROKER_PORT:-1883}"
@@ -68,7 +73,10 @@ fi
 
 # 3. Mosquitto MQTT Broker
 MQTT_STATE="UNAVAILABLE"
-MOSQUITTO_BIN="$(command -v mosquitto || echo "/opt/homebrew/sbin/mosquitto")"
+MOSQUITTO_BIN="$(command -v mosquitto || true)"
+for candidate in /opt/homebrew/sbin/mosquitto /usr/local/sbin/mosquitto; do  # Homebrew: Apple silicon, Intel
+    if [ -z "$MOSQUITTO_BIN" ] && [ -x "$candidate" ]; then MOSQUITTO_BIN="$candidate"; fi
+done
 if [ -x "$MOSQUITTO_BIN" ]; then
     nohup "$MOSQUITTO_BIN" -c "$DIR/mqtt/mosquitto_local.conf" </dev/null >.run/logs/mosquitto.log 2>&1 &
     MOSQ_PID=$!
@@ -112,9 +120,11 @@ NODE_BIN, RED_JS, DIR, NR_PORT, API_URL = sys.argv[1:6]
 env = dict(os.environ)
 env["NODE_PATH"] = os.path.join(DIR, "nodered_runtime", "node_modules")
 env["BACKEND_URL"] = API_URL
+env.setdefault("MQTT_BROKER_HOST", "127.0.0.1")
+env.setdefault("MQTT_BROKER_PORT", "1883")
 with open(os.path.join(DIR, ".run", "logs", "nodered.log"), "a") as log:
     p = subprocess.Popen(
-        [NODE_BIN, RED_JS, "--userDir", os.path.join(DIR, ".run", "nodered"), "--port", NR_PORT, os.path.join(DIR, "nodered", "flows.json")],
+        [NODE_BIN, RED_JS, "--userDir", os.path.join(DIR, ".run", "nodered"), "--port", NR_PORT, "-D", "uiHost=127.0.0.1", os.path.join(DIR, "nodered", "flows.json")],
         stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env, start_new_session=True,
     )
     with open(os.path.join(DIR, ".run", "nodered.pid"), "w") as f:

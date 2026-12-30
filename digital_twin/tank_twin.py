@@ -21,13 +21,18 @@ Provides:
 
 from __future__ import annotations
 
+import json
 import logging
 import math
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional, Sequence
 
 logger = logging.getLogger("civictwin.tank_twin")
+
+DEFAULT_TANK_CONFIG_PATH = Path(__file__).resolve().parent / "tanks.json"
 
 
 @dataclass
@@ -39,6 +44,13 @@ class TankGeometry:
     name: str
     diameter_cm: float
     max_height_cm: float
+    zone_id: str = ""
+    short_name: str = ""
+    context: str = ""
+    sensor_mount_height_cm: Optional[float] = None
+    sensor_min_range_cm: float = 2.0
+    sensor_max_range_cm: float = 400.0
+    sensor_noise_std_cm: float = 0.3
     area_cm2: float = field(init=False)
     warn_threshold_cm: float = field(init=False)
     crit_threshold_cm: float = field(init=False)
@@ -48,16 +60,43 @@ class TankGeometry:
             raise ValueError(f"Tank diameter must be strictly positive, got {self.diameter_cm}")
         if self.max_height_cm <= 0:
             raise ValueError(f"Tank max height must be strictly positive, got {self.max_height_cm}")
+        if self.sensor_mount_height_cm is None:
+            self.sensor_mount_height_cm = self.max_height_cm + self.sensor_min_range_cm
+        if self.sensor_mount_height_cm - self.max_height_cm < self.sensor_min_range_cm:
+            raise ValueError(
+                f"{self.tank_id}: probe at {self.sensor_mount_height_cm} cm leaves less than the "
+                f"{self.sensor_min_range_cm} cm blind zone above a {self.max_height_cm} cm tank; "
+                "levels near the rim could not be measured"
+            )
         radius = self.diameter_cm / 2.0
         self.area_cm2 = round(math.pi * (radius ** 2), 2)
         self.warn_threshold_cm = round(self.max_height_cm * 0.70, 2)
         self.crit_threshold_cm = round(self.max_height_cm * 0.85, 2)
 
+    @property
+    def capacity_cm3(self) -> float:
+        return self.area_cm2 * self.max_height_cm
+
+    def level_from_distance(self, distance_cm: float) -> float:
+        """Water depth (cm) from a probe-to-surface distance, unclamped so faults stay visible."""
+        return self.sensor_mount_height_cm - distance_cm
+
+    def distance_from_level(self, level_cm: float) -> float:
+        return self.sensor_mount_height_cm - level_cm
+
     def to_dict(self) -> dict:
         return {
             "tank_id": self.tank_id,
             "node_id": self.node_id,
+            "zone_id": self.zone_id,
             "name": self.name,
+            "short_name": self.short_name or self.name,
+            "context": self.context,
+            "capacity_cm3": round(self.capacity_cm3, 1),
+            "sensor_mount_height_cm": self.sensor_mount_height_cm,
+            "sensor_min_range_cm": self.sensor_min_range_cm,
+            "sensor_max_range_cm": self.sensor_max_range_cm,
+            "sensor_noise_std_cm": self.sensor_noise_std_cm,
             "diameter_cm": self.diameter_cm,
             "area_cm2": self.area_cm2,
             "max_height_cm": self.max_height_cm,
@@ -80,6 +119,10 @@ class TankCalibrationResult:
     calibrated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     status: str = "success"
     message: str = "Drain-down test calibration converged successfully."
+    rmse_cm: float = 0.0
+    times_sec: list[float] = field(default_factory=list)
+    measured_levels_cm: list[float] = field(default_factory=list)
+    fitted_levels_cm: list[float] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -92,6 +135,10 @@ class TankCalibrationResult:
             "status": self.status,
             "message": self.message,
             "calibrated_at": self.calibrated_at,
+            "rmse_cm": round(self.rmse_cm, 4),
+            "times_sec": self.times_sec,
+            "measured_levels_cm": self.measured_levels_cm,
+            "fitted_levels_cm": self.fitted_levels_cm,
         }
 
 
@@ -314,6 +361,13 @@ def calibrate_drain_down(
             message="Initial water level h0 must be greater than zero.",
         )
 
+    # sqrt(h) stops being linear in t once the tank is empty, so samples logged after it ran dry
+    # would flatten the fit and bias k low. The first dry sample is dropped too, because the tank
+    # emptied at some unknown moment before it.
+    dry_idx = next((i for i, (_, h) in enumerate(sorted_samples) if h <= 1e-6), None)
+    if dry_idx is not None and dry_idx >= 3:
+        sorted_samples = sorted_samples[:dry_idx]
+
     t_vals = []
     y_vals = []
 
@@ -351,17 +405,24 @@ def calibrate_drain_down(
 
     residuals = [round(y - k * x, 4) for x, y in zip(t_vals, y_vals, strict=False)]
     duration = t_vals[-1] - t_vals[0]
+    fitted = [max(0.0, sqrt_h0 - k * t / (2.0 * area_cm2)) ** 2 for t in t_vals]
+    measured = [h for _, h in sorted_samples]
+    rmse_cm = math.sqrt(sum((f - m) ** 2 for f, m in zip(fitted, measured, strict=True)) / len(fitted))
 
     return TankCalibrationResult(
         tank_id=tank_id,
         calibrated_k=k,
         r_squared=r_squared,
         h0_cm=h0,
-        num_samples=len(samples),
+        num_samples=len(sorted_samples),
         duration_sec=duration,
         sample_residuals=residuals,
         status="success",
         message="Calibration successful.",
+        rmse_cm=rmse_cm,
+        times_sec=t_vals,
+        measured_levels_cm=measured,
+        fitted_levels_cm=[round(f, 3) for f in fitted],
     )
 
 
@@ -421,6 +482,16 @@ def _parse_iso_dt(value: object) -> Optional[datetime]:
         return None
 
 
+def physical_validation_status(sources) -> str:
+    """States whether an accuracy figure rests on hardware readings or on a simulated stream."""
+    kinds = set(sources)
+    if kinds and kinds <= {"OBSERVED"}:
+        return "available (window contains physical sensor readings only)"
+    if "OBSERVED" in kinds:
+        return "partial (window mixes physical and simulated readings)"
+    return "unavailable (simulated telemetry; no physical sensor readings in this window)"
+
+
 def evaluate_telemetry_window(
     tank: PhysicalTankModel,
     records: Sequence[dict],
@@ -475,7 +546,22 @@ def evaluate_telemetry_window(
     if len(series) < 3:
         return {"insufficient_records": True, "sample_count": len(series)}
 
-    # Identify discontinuities (dt gap > 30s or reset_level step jump > 6.0 cm off 1-step RK4 expectation)
+    # Identify discontinuities (dt gap > 30 s, or the level was reset).
+    # A reset is a shift that sensor noise plus an unmetered flow of twice the design inflow
+    # cannot explain, and that the following reading confirms. A lone spike therefore still counts
+    # as error instead of being excluded from the score.
+    noise_cm = 6.0 * math.sqrt(2.0) * tank.geometry.sensor_noise_std_cm
+    flow_cm_s = 2.0 * tank.default_q_in / tank.geometry.area_cm2
+
+    def _is_reset(i: int, dt: float, offset: float) -> bool:
+        if abs(offset) > 6.0:
+            return True
+        if abs(offset) <= noise_cm + flow_cm_s * dt or i + 1 >= len(series):
+            return False
+        before, here, after = (series[j]["level_cm"] for j in (i - 1, i, i + 1))
+        returns_from_spike = i >= 2 and abs(here - series[i - 2]["level_cm"]) < abs(here - before)
+        return not returns_from_spike and abs(after - here) < abs(after - before)
+
     step_sim = PhysicalTankModel(
         geometry=tank.geometry,
         drainage_k=tank.drainage_k,
@@ -500,8 +586,7 @@ def evaluate_telemetry_window(
         )
         step_sim.reset(initial_level_cm=prev_r["level_cm"])
         pred_next = step_sim.step_rk4(dt_sec=min(dt_i, 300.0), q_in=q_i, sub_step=True)
-        jump = abs(cur_r["level_cm"] - pred_next)
-        if dt_i > 30.0 or jump > 6.0:
+        if dt_i > 30.0 or _is_reset(idx, dt_i, cur_r["level_cm"] - pred_next):
             break_indices.append(idx)
         else:
             one_step_meas.append(cur_r["level_cm"])
@@ -576,12 +661,7 @@ def evaluate_telemetry_window(
         },
         "discontinuities_isolated": max(0, len(break_indices) - 1),
         "raw_window_samples": len(series),
-        "physical_validation": "unavailable (virtual simulator stream only — no physical sensor hardware deployed)",
-        "discrepancy_audit_note": (
-            "Earlier acceptance MAE (~13.5 cm during transition windows) occurred when fixed dt=5s and mean Q_in were "
-            "applied open-loop across manual reset_level jumps, packet pauses, or mixed-device zone_01 queries. "
-            "Piecewise causal dt_i and Q_in(t_{i-1}) over contiguous homogeneous segments restores physical ODE tracking."
-        ),
+        "physical_validation": physical_validation_status(r["source"] for r in segment),
     }
 
 
@@ -628,36 +708,38 @@ def reconstruct_physics_based(
     return result
 
 
-def create_default_tanks() -> dict[str, PhysicalTankModel]:
-    """Creates the standard two-tank physical laboratory configuration."""
-    # Tank 1 (Node 1) — Medium Cylinder
-    geom1 = TankGeometry(
-        tank_id="tank_01",
-        node_id="node_01",
-        name="Tank 1 (Saidapet Drainage Runoff Laboratory Prototype)",
-        diameter_cm=19.54,  # -> Area = 300.0 cm^2
-        max_height_cm=50.0,
-    )
-    tank1 = PhysicalTankModel(
-        geometry=geom1,
-        drainage_k=4.5,  # cm^2.5 / s
-        initial_level_cm=12.0,
-        default_q_in_cm3_s=25.0,  # 1.5 L/min
-    )
+def load_tank_definitions(path: Optional[Path] = None) -> list[dict]:
+    """Reads tank geometry and hydraulic parameters. TANK_CONFIG_PATH overrides the bundled file."""
+    cfg_path = Path(path or os.getenv("TANK_CONFIG_PATH") or DEFAULT_TANK_CONFIG_PATH)
+    with open(cfg_path, encoding="utf-8") as f:
+        definitions = json.load(f)["tanks"]
+    if not definitions:
+        raise ValueError(f"No tanks defined in {cfg_path}")
+    return definitions
 
-    # Tank 2 (Node 2) — Large Cylinder
-    geom2 = TankGeometry(
-        tank_id="tank_02",
-        node_id="node_02",
-        name="Tank 2 (Cooum Urban Retention Laboratory Prototype)",
-        diameter_cm=23.94,  # -> Area = 450.0 cm^2
-        max_height_cm=60.0,
-    )
-    tank2 = PhysicalTankModel(
-        geometry=geom2,
-        drainage_k=6.0,  # cm^2.5 / s
-        initial_level_cm=15.0,
-        default_q_in_cm3_s=35.0,  # 2.1 L/min
-    )
 
-    return {"tank_01": tank1, "tank_02": tank2}
+def create_default_tanks(path: Optional[Path] = None) -> dict[str, PhysicalTankModel]:
+    """Builds the laboratory tanks described in tanks.json, keyed by tank_id."""
+    tanks: dict[str, PhysicalTankModel] = {}
+    for d in load_tank_definitions(path):
+        geometry = TankGeometry(
+            tank_id=d["tank_id"],
+            node_id=d["node_id"],
+            zone_id=d["zone_id"],
+            name=d["name"],
+            short_name=d.get("short_name", d["name"]),
+            context=d.get("context", ""),
+            diameter_cm=d["diameter_cm"],
+            max_height_cm=d["max_height_cm"],
+            sensor_mount_height_cm=d.get("sensor_mount_height_cm"),
+            sensor_min_range_cm=d.get("sensor_min_range_cm", 2.0),
+            sensor_max_range_cm=d.get("sensor_max_range_cm", 400.0),
+            sensor_noise_std_cm=d.get("sensor_noise_std_cm", 0.3),
+        )
+        tanks[geometry.tank_id] = PhysicalTankModel(
+            geometry=geometry,
+            drainage_k=d["drainage_k"],
+            initial_level_cm=d["initial_level_cm"],
+            default_q_in_cm3_s=d["default_q_in_cm3_s"],
+        )
+    return tanks

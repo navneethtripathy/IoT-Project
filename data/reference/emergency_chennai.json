@@ -1,0 +1,227 @@
+{
+ "checked_on": "2026-12-29",
+ "check_note": "101, 108, 1077 and 1913 were read on the Chennai District page. 112 and 1070 were confirmed from search excerpts of the official documents linked beside them, because those sites could not be opened from where the check was made.",
+ "lines": [
+  {
+   "number": "112",
+   "name": "National emergency response",
+   "use": "Police, fire and medical emergencies anywhere in India.",
+   "sources": [
+    "erss"
+   ],
+   "confirmed": "excerpt"
+  },
+  {
+   "number": "1070",
+   "name": "Tamil Nadu emergency operations",
+   "use": "State Emergency Operation Centre, for disasters.",
+   "sources": [
+    "tnsdma"
+   ],
+   "confirmed": "excerpt"
+  },
+  {
+   "number": "1077",
+   "name": "District disaster helpline",
+   "use": "Chennai district's disaster helpline.",
+   "sources": [
+    "chennai"
+   ],
+   "confirmed": "read"
+  },
+  {
+   "number": "1913",
+   "name": "Greater Chennai Corporation",
+   "use": "Complaints to the city, such as standing water or a blocked drain.",
+   "sources": [
+    "chennai"
+   ],
+   "confirmed": "read"
+  },
+  {
+   "number": "108",
+   "name": "Accident helpline",
+   "use": "Accidents, and an ambulance.",
+   "sources": [
+    "chennai",
+    "tnsdma"
+   ],
+   "confirmed": "read"
+  },
+  {
+   "number": "101",
+   "name": "Fire control",
+   "use": "Fire and rescue.",
+   "sources": [
+    "chennai"
+   ],
+   "confirmed": "read"
+  }
+ ],
+ "warnings": [
+  {
+   "title": "IMD Chennai",
+   "url": "https://mausam.imd.gov.in/chennai/",
+   "use": "Weather forecasts and warnings from the Regional Meteorological Centre."
+  },
+  {
+   "title": "NDMA SACHET",
+   "url": "https://sachet.ndma.gov.in/",
+   "use": "Disaster alerts from state and national agencies."
+  }
+ ],
+ "guidance_note": "The wording follows the National Disaster Management Authority, shortened. Read the full lists at the source.",
+ "guidance": [
+  {
+   "phase": "Before",
+   "points": [
+    {
+     "text": "Follow radio, television or newspapers for weather updates and flood warnings. Do not spread rumours.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Keep mobile phones charged. Use SMS in an emergency.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Prepare an emergency kit, and ready-to-eat food and water for at least a week.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Keep documents and valuables in waterproof bags.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Know the safe route to the nearest shelter or raised, solid house. Ask the authorities which these are.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Keep drains clear of litter and plastic.",
+     "sources": [
+      "ndma_dos"
+     ]
+    }
+   ]
+  },
+  {
+   "phase": "During",
+   "points": [
+    {
+     "text": "Evacuate immediately when government officials direct you to.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Do not walk, swim or drive through floodwater. Two feet of moving water can wash away a large car.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Stay away from electric poles and fallen power lines.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Turn off power and gas if you leave or are told to. Do not touch electrical equipment if it is wet.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Keep away from drains, gutters, culverts and sewerage lines.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Drink boiled or chlorinated water. Do not eat food that floodwater has touched.",
+     "sources": [
+      "ndma_dos"
+     ]
+    }
+   ]
+  },
+  {
+   "phase": "After",
+   "points": [
+    {
+     "text": "Return home only when officials say so.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Watch for broken poles and wires, sharp objects, debris and snakes.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Do not use damaged electrical goods. Have them checked first.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Do not drink tap water until the Health Department says it is safe.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Do not let children play in or near floodwater.",
+     "sources": [
+      "ndma_dos"
+     ]
+    },
+    {
+     "text": "Clean and disinfect everything that got wet, and use mosquito nets.",
+     "sources": [
+      "ndma_dos"
+     ]
+    }
+   ]
+  }
+ ],
+ "not_provided": "CivicTwin-R does not suggest evacuation routes, name shelters or issue instructions. Its flood model is experimental and unvalidated, and it knows nothing about conditions now. Ask 1077 or 1913, and follow the authorities.",
+ "sources": [
+  {
+   "id": "chennai",
+   "title": "Chennai District, Helpline",
+   "url": "https://chennai.nic.in/helpline/",
+   "read_on": "2026-12-29",
+   "page_updated": "2024-12-19"
+  },
+  {
+   "id": "tnsdma",
+   "title": "TNSDMA telephone directory 2023",
+   "url": "https://tnsdma.tn.gov.in/app/webroot/img/2022/DisasterTelephoneBook_2023.pdf",
+   "read_on": null
+  },
+  {
+   "id": "erss",
+   "title": "Ministry of Home Affairs, ERSS 112",
+   "url": "https://www.mha.gov.in/scheme/dial-112-emergency-response-support-system-erss",
+   "read_on": null
+  },
+  {
+   "id": "ndma_dos",
+   "title": "NDMA, Floods and Urban Floods",
+   "url": "https://sachet.ndma.gov.in/DosDont",
+   "read_on": "2026-12-29"
+  }
+ ]
+}

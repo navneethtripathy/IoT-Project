@@ -222,7 +222,6 @@ def run_experiment() -> list[dict]:
     with open(json_path, "w", encoding="utf-8") as f:
         json.dump({
             "experiment": "CivicTwin-R Multi-Method Missing-Data Reconstruction Benchmark",
-            "evaluated_at": "2026-10-25T12:00:00Z",
             "seeds_evaluated": SEEDS,
             "data_source": DATA_SOURCE,
             "tank_parameters": tank_params,

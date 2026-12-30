@@ -122,15 +122,8 @@ class SQLiteStorage(StorageBackend):
         reconstruction_method TEXT,
         scenario_id TEXT,
         quality_flags TEXT DEFAULT '[]',
-        UNIQUE(device_id, sequence)
+        UNIQUE(device_id, sequence, event_timestamp)
     );
-    """
-
-    _CREATE_INDEX = """
-    CREATE INDEX IF NOT EXISTS idx_telemetry_zone_time
-        ON telemetry(zone_id, event_timestamp);
-    CREATE INDEX IF NOT EXISTS idx_telemetry_device_time
-        ON telemetry(device_id, event_timestamp);
     """
 
     def __init__(self, db_path: str, is_fallback: bool = False, secondary_storage: Optional[StorageBackend] = None):
@@ -141,7 +134,14 @@ class SQLiteStorage(StorageBackend):
         self._lock = threading.RLock()
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        # WAL lets the API read while ingestion writes; NORMAL is durable across process crashes.
+        self._conn.execute("PRAGMA journal_mode=WAL")
+        self._conn.execute("PRAGMA synchronous=NORMAL")
+        self._conn.execute("PRAGMA busy_timeout=5000")
         self._conn.execute(self._CREATE_TABLE)
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS mirror_cursors (target TEXT PRIMARY KEY, last_id INTEGER NOT NULL)"
+        )
         self._migrate_telemetry_table()
         for idx in [
             "CREATE INDEX IF NOT EXISTS idx_telemetry_zone_time ON telemetry(zone_id, event_timestamp);",
@@ -150,6 +150,11 @@ class SQLiteStorage(StorageBackend):
             self._conn.execute(idx)
         self._conn.commit()
         logger.info("SQLite storage initialized at: %s (fallback=%s, secondary=%s)", db_path, is_fallback, type(secondary_storage).__name__ if secondary_storage else "None")
+        # A store that can lose its connection copies from this database at its own pace; the table is
+        # its queue, so an outage delays readings instead of losing them.
+        self._mirror = getattr(secondary_storage, "mirror", None)
+        if self._mirror is not None:
+            self._mirror.start(self)
 
     def _migrate_telemetry_table(self):
         columns = {
@@ -164,6 +169,35 @@ class SQLiteStorage(StorageBackend):
         for column, statement in migrations.items():
             if column not in columns:
                 self._conn.execute(statement)
+        self._widen_unique_key()
+
+    def _widen_unique_key(self):
+        """
+        Older databases key rows on (device_id, sequence). A node restarts its sequence at zero after
+        a reboot, so that key silently discarded every reading until the old maximum was passed.
+        """
+        for idx in self._conn.execute("PRAGMA index_list(telemetry)").fetchall():
+            if not idx["unique"]:
+                continue
+            safe_name = idx["name"].replace('"', '""')
+            cols = [r["name"] for r in self._conn.execute(f'PRAGMA index_info("{safe_name}")').fetchall()]
+            if cols != ["device_id", "sequence"]:
+                continue
+            old_cols = [r["name"] for r in self._conn.execute("PRAGMA table_info(telemetry)").fetchall()]
+            self._conn.commit()
+            with self._conn:
+                self._conn.execute("BEGIN IMMEDIATE")
+                self._conn.execute("ALTER TABLE telemetry RENAME TO telemetry_old_key")
+                self._conn.execute(self._CREATE_TABLE)
+                new_cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(telemetry)").fetchall()}
+                shared = ", ".join(c for c in old_cols if c in new_cols)
+                # Column names come from this table's own schema, intersected with the one above.
+                self._conn.execute(
+                    f"INSERT INTO telemetry ({shared}) SELECT {shared} FROM telemetry_old_key"  # nosec B608
+                )
+                self._conn.execute("DROP TABLE telemetry_old_key")
+            logger.info("Migrated telemetry table to the (device, sequence, timestamp) key")
+            return
 
     @property
     def backend_type(self) -> str:
@@ -224,13 +258,35 @@ class SQLiteStorage(StorageBackend):
                 logger.exception("Failed to store record")
                 return False
 
-        if stored and self._secondary_storage is not None:
+        if stored and self._mirror is not None:
+            self._mirror.notify()
+        elif stored and self._secondary_storage is not None:
             try:
                 self._secondary_storage.store(record)
             except Exception as e:
                 logger.warning("Secondary storage write failed: %s", e)
 
         return stored
+
+    def rows_after(self, row_id: int, limit: int) -> list[dict]:
+        """Stored readings in insertion order, for copying to another store."""
+        with self._lock:
+            cur = self._conn.execute(
+                "SELECT * FROM telemetry WHERE id > ? ORDER BY id LIMIT ?", (row_id, limit))
+            return self._rows_to_dicts(cur.fetchall())
+
+    def count_after(self, row_id: int) -> int:
+        with self._lock:
+            return self._conn.execute("SELECT COUNT(*) FROM telemetry WHERE id > ?", (row_id,)).fetchone()[0]
+
+    def mirror_cursor(self, target: str) -> int:
+        with self._lock:
+            row = self._conn.execute("SELECT last_id FROM mirror_cursors WHERE target = ?", (target,)).fetchone()
+            return row[0] if row else 0
+
+    def save_mirror_cursor(self, target: str, row_id: int) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("INSERT OR REPLACE INTO mirror_cursors VALUES (?, ?)", (target, row_id))
 
     def _rows_to_dicts(self, rows) -> list[dict]:
         return [dict(r) for r in rows]
@@ -410,6 +466,8 @@ class SQLiteStorage(StorageBackend):
             }
 
     def close(self):
+        if self._mirror is not None:
+            self._mirror.stop()
         with self._lock:
             try:
                 self._conn.close()
@@ -427,13 +485,15 @@ class MemoryStorage(StorageBackend):
 
     def __init__(self):
         self._records: list[IngestedTelemetry] = []
+        self._keys: set[tuple] = set()
         self._lock = threading.RLock()
 
     def store(self, record: IngestedTelemetry) -> bool:
         with self._lock:
-            for r in self._records:
-                if r.device_id == record.device_id and r.sequence == record.sequence:
-                    return False
+            key = (record.device_id, record.sequence, record.timestamp)
+            if key in self._keys:
+                return False
+            self._keys.add(key)
             self._records.append(record)
             return True
 
@@ -524,7 +584,12 @@ def create_storage(backend: Optional[str] = None) -> StorageBackend:
             return SQLiteStorage(config.SQLITE_DB_PATH, is_fallback=True)
         try:
             from backend.storage_influx import InfluxDBStorage
-            return InfluxDBStorage()
+            influx = InfluxDBStorage()
+            # The client connects lazily, so an unreachable server must be probed for explicitly.
+            if not influx.is_healthy():
+                influx.close()
+                raise ConnectionError(f"no healthy InfluxDB at {config.INFLUXDB_URL}")
+            return influx
         except ImportError:
             logger.warning("influxdb-client missing; using SQLite fallback")
             return SQLiteStorage(config.SQLITE_DB_PATH, is_fallback=True)

@@ -9,41 +9,94 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: "pip"
+          cache-dependency-path: pyproject.toml
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
 
-      - name: Static syntax, shell, lint, and security validation
+      - name: Lint and security scan
         run: |
-          python -m py_compile $(git ls-files '*.py')
-          python -c "import json, pathlib; [json.loads(p.read_text()) for p in [pathlib.Path('nodered/flows.json'), pathlib.Path('data/geo/processed/dem_metadata.json')]]"
+          python -c "import json, pathlib; [json.loads(pathlib.Path(p).read_text()) for p in ('nodered/flows.json', 'digital_twin/tanks.json', 'firmware/wokwi/diagram.json')]"
           for s in scripts/*.sh; do bash -n "$s"; done
-          ruff check backend digital_twin experiments scripts tests --select E9,F,B --ignore B905
-          bandit -r backend digital_twin -ll
+          make lint
 
-      - name: Run unit, hydrology, tank physics, and offline UI API tests
+      - name: Audit dependencies
+        # CVE-2026-137940 (Pillow) has no fixed release yet. Remove the exception once it does.
+        run: pip-audit --skip-editable --ignore-vuln CVE-2026-137940
+
+      # Everything that needs no running service. test_influxdb and the live suite run in the stack job.
+      - name: Tests
         run: |
-          PYTHONPATH=. pytest \
-            tests/test_all.py \
-            tests/test_tank_twin.py \
-            tests/test_chennai_twin.py \
-            tests/test_terrain_hydrology.py \
-            tests/test_urban_twin.py \
-            tests/test_urban_intelligence.py \
-            -v
+          pytest -v --ignore=tests/test_influxdb.py --ignore=tests/test_live_showcase_integration.py tests/
+
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ hashFiles('firmware/esp32/platformio.ini') }}
+      - run: pip install platformio
+      - name: Compile for node_01, node_02 and Wokwi
+        run: pio run -d firmware/esp32
+
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: pyproject.toml
+
+      - name: Start the full stack with simulated nodes
+        run: |
+          cp .env.example .env
+          {
+            echo "INFLUXDB_TOKEN=$(openssl rand -hex 24)"
+            echo "INFLUXDB_PASSWORD=$(openssl rand -hex 12)"
+            echo "INFLUXDB_ENABLED=true"
+            echo "UID=$(id -u)"
+            echo "GID=$(id -g)"
+          } >> .env
+          docker compose --profile simulator up -d --build --wait --wait-timeout 180
+
+      - name: Install test dependencies
+        run: pip install -e ".[dev,browser]"
+
+      - name: Integration tests against the running stack
+        run: |
+          pytest -v tests/test_influxdb.py
+          CIVICTWIN_LIVE_TESTS=1 pytest -v tests/test_live_showcase_integration.py
+
+      - name: Check every screen in a browser
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: python scripts/verify_browser_qa.py
+
+      - name: Service logs
+        if: failure()
+        run: docker compose --profile simulator logs --tail 150

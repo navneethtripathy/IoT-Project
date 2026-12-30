@@ -11,15 +11,28 @@ cd "$ROOT_DIR"
 
 echo "=== CivicTwin-R Environment & Geospatial Setup ==="
 
-if command -v python3 &>/dev/null; then
-    PYTHON=python3
-elif command -v python &>/dev/null; then
-    PYTHON=python
-else
-    echo "Error: Python 3.11+ required." >&2
-    exit 1
+# Homebrew and Debian refuse to install packages into their own Python, and the one that ships with
+# macOS is too old, so everything goes into .venv unless a virtual environment is already active.
+if [ -z "${VIRTUAL_ENV:-}" ]; then
+    if [ ! -x .venv/bin/python ]; then
+        BASE_PYTHON=""
+        for candidate in python3 python3.13 python3.12 python3.11 python3.14 python; do
+            if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+                BASE_PYTHON="$candidate"
+                break
+            fi
+        done
+        if [ -z "$BASE_PYTHON" ]; then
+            echo "Error: Python 3.11 or newer is required (on a Mac: brew install python@3.12)." >&2
+            exit 1
+        fi
+        "$BASE_PYTHON" -m venv .venv
+    fi
+    # shellcheck disable=SC1091
+    source .venv/bin/activate
 fi
-echo "Python: $($PYTHON --version)"
+PYTHON=python
+echo "Python: $($PYTHON --version) in $VIRTUAL_ENV"
 
 # 1. Create .env from .env.example with freshly generated local secrets (idempotent)
 if [ ! -f .env ]; then
@@ -74,6 +87,11 @@ print(os.getenv('INFLUXDB_USERNAME','civictwin'), os.getenv('INFLUXDB_PASSWORD',
         influx setup --username "$I_USER" --password "$I_PASS" --org "$I_ORG" --bucket "$I_BUCKET" --token "$I_TOK" --retention 0 --force
         echo "[OK] InfluxDB 2.x initialized (org=$I_ORG, bucket=$I_BUCKET)."
     fi
+fi
+
+# An instance set up earlier keeps its own token, so the one generated above would be refused.
+if curl -s http://127.0.0.1:8086/health 2>/dev/null | grep -q "pass"; then
+    $PYTHON scripts/check_influx.py || true
 fi
 
 # 5. Provision processed Chennai geospatial assets if absent

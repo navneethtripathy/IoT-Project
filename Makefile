@@ -1,7 +1,7 @@
 # CivicTwin-R — Makefile
 # Convenience targets for common development tasks.
 
-.PHONY: help install test run experiments clean lint
+.PHONY: help install test run experiments ingest replay demo-data browser-qa health lint clean docker-up docker-down docker-logs
 
 PYTHON ?= python3
 
@@ -29,24 +29,26 @@ replay: ## Replay Cyclone Michaung historical storm series
 demo-data: ## Generate demo dataset
 	$(PYTHON) scripts/generate_demo_data.py
 
+browser-qa: ## Check every screen in headless Chrome (server must be running)
+	$(PYTHON) scripts/verify_browser_qa.py
+
 health: ## Check service health
 	$(PYTHON) scripts/health_check.py
 
-lint: ## Run linting / syntax validation
-	@$(PYTHON) -m ruff check backend/ digital_twin/ experiments/ tests/ 2>/dev/null || $(PYTHON) -m py_compile backend/*.py backend/app/*.py digital_twin/*.py experiments/*.py scripts/*.py tests/*.py
-	@echo "Syntax and lint validation passed."
+lint: ## Run the lint and security checks used in CI
+	$(PYTHON) -m ruff check backend digital_twin experiments scripts tests --select E9,F,B --ignore B905
+	$(PYTHON) -m bandit -q -r backend digital_twin -ll
 
-clean: ## Remove generated files and caches
+clean: ## Remove caches (keeps the telemetry database)
 	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
 	rm -rf .pytest_cache
-	rm -f data/civictwin.db
 	@echo "Cleaned."
 
 docker-up: ## Start all Docker services
-	docker-compose up -d
+	docker compose up -d
 
 docker-down: ## Stop all Docker services
-	docker-compose down
+	docker compose down
 
 docker-logs: ## View Docker service logs
-	docker-compose logs -f
+	docker compose logs -f
